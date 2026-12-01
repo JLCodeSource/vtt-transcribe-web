@@ -1,3 +1,4 @@
+import { ortWasmPaths } from './ort';
 import { EngineError, type Engine, type Segment, type TranscribeOptions } from './types';
 import { chunkPcm, decodeToMono16k } from './audio';
 
@@ -78,7 +79,7 @@ export const defaultFactory: PipelineFactory = async ({ hfId, device, onFile }) 
   const { pipeline, env } = await import('@huggingface/transformers');
   env.allowLocalModels = false;
   // Serve ONNX Runtime wasm from this origin (public/ort), never from a CDN.
-  env.backends.onnx.wasm!.wasmPaths = new URL('ort/', document.baseURI).href;
+  env.backends.onnx.wasm!.wasmPaths = ortWasmPaths();
   const dtype =
     device === 'webgpu'
       ? { encoder_model: 'fp32', decoder_model_merged: 'q4' }

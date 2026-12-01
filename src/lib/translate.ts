@@ -1,3 +1,4 @@
+import { ortWasmPaths } from './ort';
 import { EngineError, type Progress, type Segment } from './types';
 import { languageName } from './languages';
 
@@ -112,7 +113,7 @@ export type PairFactory = (req: PairRequest) => Promise<PairTranslate>;
 export const defaultPairFactory: PairFactory = async ({ pair, onFile }) => {
   const tf = await import('@huggingface/transformers');
   tf.env.allowLocalModels = false;
-  tf.env.backends.onnx.wasm!.wasmPaths = new URL('ort/', document.baseURI).href;
+  tf.env.backends.onnx.wasm!.wasmPaths = ortWasmPaths();
   const t = await tf.pipeline('translation', `Xenova/opus-mt-${pair}`, {
     dtype: 'q8',
     progress_callback: (e: { status: string; file?: string; progress?: number }) => {

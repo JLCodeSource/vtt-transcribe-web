@@ -1,3 +1,4 @@
+import { ortWasmPaths } from './ort';
 import { EngineError, type Progress } from './types';
 import { chunkPcm } from './audio';
 import { clusterEmbeddings, normalise, type Turn } from './speakers';
@@ -40,7 +41,7 @@ export type ModelsFactory = (req: ModelRequest) => Promise<DiarizeModels>;
 export const defaultModelsFactory: ModelsFactory = async ({ onFile }) => {
   const tf = await import('@huggingface/transformers');
   tf.env.allowLocalModels = false;
-  tf.env.backends.onnx.wasm!.wasmPaths = new URL('ort/', document.baseURI).href;
+  tf.env.backends.onnx.wasm!.wasmPaths = ortWasmPaths();
   const progress_callback = (e: { status: string; file?: string; progress?: number }) => {
     if (e.status === 'progress' && e.file) onFile(e.file, (e.progress ?? 0) / 100);
     else if (e.status === 'initiate' && e.file) onFile(e.file, 0);
