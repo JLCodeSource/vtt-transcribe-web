@@ -16,4 +16,4 @@ trap 'docker rm -f "$NAME" >/dev/null 2>&1; docker network rm "$NAME" >/dev/null
 docker run -d --name "$NAME" --network "$NAME" "$IMAGE" >/dev/null
 docker build -q -f Dockerfile.e2e -t vtt-web-e2e . >/dev/null
 docker run --rm --network "$NAME" -e HOME=/tmp -e EDGE_URL="http://$NAME" -e EXPECT_SHA="${EXPECT_SHA:-$SHA}" \
-  -v "$PWD":/w -w /w vtt-web-e2e npx playwright test --project=container
+  -v "$PWD":/w -w /w vtt-web-e2e sh -c '[ -d node_modules ] || npm ci --silent; npx playwright test --project=container'
