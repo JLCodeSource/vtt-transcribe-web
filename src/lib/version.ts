@@ -10,3 +10,7 @@ export async function loadVersion(fetchFn: typeof fetch = fetch): Promise<BuildV
   const body = (await res.json()) as { sha: string };
   return { sha: body.sha, short: body.sha.slice(0, 7) };
 }
+
+export function versionLabel(_v: BuildVersion | null): string {
+  return '';
+}
