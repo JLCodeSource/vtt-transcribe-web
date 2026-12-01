@@ -1,31 +1,31 @@
 # Weekly, grouped, low-noise. Security fixes arrive immediately regardless (Dependabot security updates are a repo setting).
 version: 2
 updates:
-  - package-ecosystem: "npm"
-    directory: "/"
+  - package-ecosystem: 'npm'
+    directory: '/'
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: 'weekly'
+      day: 'monday'
     open-pull-requests-limit: 3
     groups:
       npm-minor-and-patch:
-        update-types: ["minor", "patch"]
+        update-types: ['minor', 'patch']
     commit-message:
-      prefix: "deps"
-  - package-ecosystem: "github-actions"
-    directory: "/"
+      prefix: 'deps'
+  - package-ecosystem: 'github-actions'
+    directory: '/'
     schedule:
-      interval: "monthly"
+      interval: 'monthly'
     open-pull-requests-limit: 2
     groups:
       actions:
-        patterns: ["*"]
+        patterns: ['*']
     commit-message:
-      prefix: "ci"
-  - package-ecosystem: "docker"
-    directory: "/"
+      prefix: 'ci'
+  - package-ecosystem: 'docker'
+    directory: '/'
     schedule:
-      interval: "monthly"
+      interval: 'monthly'
     open-pull-requests-limit: 2
     commit-message:
-      prefix: "deps(docker)"
+      prefix: 'deps(docker)'
