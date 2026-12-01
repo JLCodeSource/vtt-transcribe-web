@@ -1,6 +1,6 @@
 # Edge image: the production build served by nginx. Static; listens on port 80.
 #   docker build --build-arg GIT_SHA=$(git rev-parse HEAD) -t vtt-transcribe-web:edge .
-FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS build
+FROM node:25-slim@sha256:81db02c4b671288a03915da9534dbd54f96d0e7c24d80ccc54f5b36b2e684370 AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
