@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitest/config';
+import { execSync } from 'node:child_process';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 
 // transformers.js drags a 27 MB copy of the ORT wasm into the bundle that we never load
@@ -10,8 +11,29 @@ const dropBundledWasm = {
   },
 };
 
+// The git SHA this build came from: GIT_SHA (container build arg), GITHUB_SHA (Actions), else the local checkout.
+function buildSha(): string {
+  const env = process.env.GIT_SHA || process.env.GITHUB_SHA;
+  if (env) return env;
+  try {
+    return execSync('git rev-parse HEAD', { stdio: ['ignore', 'pipe', 'ignore'] })
+      .toString()
+      .trim();
+  } catch {
+    return '0000000';
+  }
+}
+
+// Writes version.json next to index.html; the footer reads it (src/lib/version.ts).
+const emitVersion = {
+  name: 'emit-version-json',
+  generateBundle(this: { emitFile(f: { type: 'asset'; fileName: string; source: string }): void }) {
+    this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ sha: buildSha() }) + '\n' });
+  },
+};
+
 export default defineConfig({
-  plugins: [svelte(), dropBundledWasm],
+  plugins: [svelte(), dropBundledWasm, emitVersion],
   resolve: {
     conditions: ['browser', 'module', process.env.VITEST ? 'development' : 'production', 'default'],
   },

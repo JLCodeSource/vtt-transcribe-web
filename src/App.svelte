@@ -27,6 +27,7 @@
     saveReviewFirst,
     type Theme,
   } from './lib/settings';
+  import { loadVersion, versionLabel } from './lib/version';
   import { BASE_TITLE, notifyIfHidden, requestNotifications, titleFor } from './lib/notify';
 
   const saved = loadSavedKey();
@@ -80,7 +81,10 @@
   };
   service.onChange(sync);
 
+  let build = $state('');
+
   onMount(() => {
+    void loadVersion().then((v) => (build = versionLabel(v)));
     void service
       .migrate()
       .then(() => service.refresh())
@@ -313,6 +317,7 @@
       nothing is uploaded. Finished transcripts are saved only in this browser (see Settings to choose how long, or
       delete everything). See the README to verify.
     </p>
+    {#if build}<p data-testid="build">{build}</p>{/if}
   </footer>
 </main>
 
