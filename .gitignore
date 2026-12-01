@@ -10,6 +10,5 @@ coverage
 /test-results/
 /playwright-report/
 /playwright/.cache/
-/test-results/
 /public/ort/
 /.cache/
