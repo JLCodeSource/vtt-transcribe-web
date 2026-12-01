@@ -48,6 +48,6 @@ describe('Content-Security-Policy (nginx.conf)', () => {
     for (const b of blocks) expect(b).toContain('Content-Security-Policy');
   });
   it('also sends frame-ancestors, which a meta tag cannot set', () => {
-    expect(nginx).toMatch(/Content-Security-Policy[^;]*frame-ancestors 'none'/);
+    expect(nginx).toMatch(/Content-Security-Policy"[^"]*frame-ancestors 'none'/);
   });
 });
