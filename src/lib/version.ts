@@ -4,6 +4,8 @@ export interface BuildVersion {
   short: string;
 }
 
+const SHORT_SHA_LENGTH = 7;
+
 /** Relative URL, so it resolves under any sub-path (GitHub Pages) as well as at the root (edge container). */
 export async function loadVersion(fetchFn: typeof fetch = fetch): Promise<BuildVersion | null> {
   try {
@@ -11,7 +13,7 @@ export async function loadVersion(fetchFn: typeof fetch = fetch): Promise<BuildV
     if (!res.ok) return null;
     const body = (await res.json()) as { sha?: unknown };
     if (typeof body.sha !== 'string' || !body.sha) return null;
-    return { sha: body.sha, short: body.sha.slice(0, 7) };
+    return { sha: body.sha, short: body.sha.slice(0, SHORT_SHA_LENGTH) };
   } catch {
     return null;
   }
