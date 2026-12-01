@@ -42,6 +42,13 @@ Turn audio and video into text, entirely in your browser. There is no backend, n
 - On-device mode makes no request carrying your audio; the only external hosts are Hugging Face for model weights.
 - The ONNX Runtime WebAssembly is served from this origin (`/ort/`), not a CDN.
 
+Security notes (audited under `vtt-security-web`):
+
+- **CSP.** GitHub Pages cannot set headers, so `index.html` carries the policy as a `<meta>` tag: scripts only from this origin (plus `'wasm-unsafe-eval'` for WebAssembly, no `unsafe-eval`), `connect-src` limited to this origin, `api.openai.com` and Hugging Face, and `object-src 'none'`, `base-uri 'self'`, `form-action 'none'`. The edge container (`nginx.conf`) sends the same policy as a header on every response, plus `frame-ancestors 'none'` (meta tags cannot set it). `src/__tests__/csp.test.ts` keeps the two in step; `e2e/csp.spec.ts`, `e2e/real-csp.spec.ts` (real Whisper) and `e2e/container.spec.ts` prove the app runs with zero violations.
+- **Key.** Memory only unless "Remember" is on; sent only as an `Authorization` header to `api.openai.com`; never logged, never in results or exports. The key is stored unencrypted in `localStorage` when remembered, so a script running on this origin could read it: the CSP, no raw-HTML rendering and a dependency-light bundle are the defence.
+- **XSS.** Transcript text, translations, speaker names, version names and file names are rendered as text (no `{@html}`/`innerHTML`; `xss.test.ts` checks hostile payloads and the sources).
+- **Model sources.** Models come from fixed Hugging Face ids at pinned commit revisions (`src/lib/models.ts`); Opus-MT ids are built only from a validated `xx-yy` pair. To upgrade a model, change its revision there and run the real-model e2e.
+
 Verify: open DevTools → Network while transcribing (only your origin, `api.openai.com`, and in on-device mode `huggingface.co`/`*.hf.co`). `index.html` also ships a strict Content-Security-Policy `connect-src` allow-list, so the browser itself blocks any other destination; that policy is how we caught transformers.js trying to fetch code from jsdelivr, which is why ORT is self-hosted. The e2e tests assert the host set.
 
 ## Queue, Jobs and what is not included
