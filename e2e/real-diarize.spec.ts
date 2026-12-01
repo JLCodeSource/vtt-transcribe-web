@@ -42,6 +42,8 @@ test('real speaker models agree with the reference speaker turns', async ({ page
   await expect(err).toHaveCount(0);
   console.log('FOUND:', await page.locator('.hint').first().innerText());
   await page.getByRole('button', { name: 'Looks good' }).click();
+  // allInnerTexts() does not wait: let the transcript render before reading it
+  await expect(page.locator('ol li span').first()).toBeVisible();
   const lines = await page.locator('ol li span').allInnerTexts();
   const pred = lines.map((l) => /^(Speaker \d+):/.exec(l)?.[1] ?? '?');
   // best one-to-one agreement between predicted and true labels
