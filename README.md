@@ -113,3 +113,9 @@ See `docs/PUBLISHING.md` (GitHub Pages, sub-path build, verification steps).
 
 BSD 3-Clause (see `LICENSE`). Third-party software, models and test-data credits are in `NOTICE`. The speech and translation
 models are not part of this repository; they are downloaded by the visitor's browser from Hugging Face on first use.
+
+## Edge container
+
+Every push to `main` publishes `ghcr.io/jlcodesource/vtt-transcribe-web:edge` (amd64): nginx serving the production build on
+port 80, with the self-hosted ONNX Runtime wasm. The footer shows `Build <sha>`, and `/version.json` has the full git SHA.
+Build and smoke-test it locally (Docker only): `./scripts/container-smoke.sh`.

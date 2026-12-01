@@ -128,7 +128,7 @@ This project tracks work in **beads** (`bd`), not GitHub issues. Run `bd prime` 
 - Status flow: the coordinator sets `in_progress` when it dispatches a bead; the worker notes its PR number on the bead;
   the coordinator closes the bead once the PR has merged.
 - Found something outside your task? Don't widen scope. File a bead (`bd create ... -l project:vtt --deps
-  discovered-from:<id>`) and report it.
+discovered-from:<id>`) and report it.
 
 ## 7. Sessions and hardware
 
@@ -156,9 +156,9 @@ This project tracks work in **beads** (`bd`), not GitHub issues. Run `bd prime` 
   4. **Integration:** assess whether the branch fits what `main` now holds, including PRs merged since it was cut: look for
      duplication, clashing designs and shared code it should have reused. A small fix is made on the branch; a wider
      refactoring becomes its own bead and runs through the same branch-and-PR flow.
-   - **Refactors handed up:** read the PR's "Refactor handed up" section, review that code in depth, and do the refactor
-     on the branch yourself before merging (tests stay green; same commit rules). If it is too large for this PR, raise
-     its own bead and send the cycle back for a smaller real refactor, so no merged cycle ends without one.
+  - **Refactors handed up:** read the PR's "Refactor handed up" section, review that code in depth, and do the refactor
+    on the branch yourself before merging (tests stay green; same commit rules). If it is too large for this PR, raise
+    its own bead and send the cycle back for a smaller real refactor, so no merged cycle ends without one.
   5. **Checks:** merge the latest `origin/main` into the branch and run the full checks (section 3) yourself on that
      merged result. Don't take the worker's word for it.
   6. **Merge:** regular merge commit, delete the branch (section 5), close the bead, `bd sync`. If the review sent it back,

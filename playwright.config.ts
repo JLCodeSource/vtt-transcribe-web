@@ -12,18 +12,22 @@ export default defineConfig({
   projects: [
     {
       name: 'desktop',
-      testIgnore: /(real-.*|gpu|subpath)\.spec\.ts/,
+      testIgnore: /(real-.*|gpu|subpath|container)\.spec\.ts/,
       grepInvert: /aac/,
       use: { ...devices['Desktop Chrome'] },
     },
     {
       name: 'mobile',
-      testIgnore: /(real-.*|gpu|subpath)\.spec\.ts/,
+      testIgnore: /(real-.*|gpu|subpath|container)\.spec\.ts/,
       grepInvert: /aac/,
       use: { ...devices['Pixel 7'] },
     },
-    { name: 'firefox', testIgnore: /(real-.*|gpu|subpath)\.spec\.ts/, use: { ...devices['Desktop Firefox'] } },
-    { name: 'webkit', testIgnore: /(real-.*|gpu|subpath)\.spec\.ts/, use: { ...devices['Desktop Safari'] } },
+    {
+      name: 'firefox',
+      testIgnore: /(real-.*|gpu|subpath|container)\.spec\.ts/,
+      use: { ...devices['Desktop Firefox'] },
+    },
+    { name: 'webkit', testIgnore: /(real-.*|gpu|subpath|container)\.spec\.ts/, use: { ...devices['Desktop Safari'] } },
     // Branded Chrome (has AAC/H.264): media spec only. Needs `npx playwright install chrome`.
     { name: 'chrome', testMatch: /media\.spec\.ts/, use: { ...devices['Desktop Chrome'], channel: 'chrome' } },
     // Real Whisper + real speaker models (downloads ~140 MB from huggingface.co), once, WASM in Chromium.
@@ -37,6 +41,12 @@ export default defineConfig({
       name: 'subpath',
       testMatch: /subpath\.spec\.ts/,
       use: { ...devices['Desktop Chrome'], baseURL: 'http://localhost:4174/vtt-transcribe-web/' },
+    },
+    // Smoke test of the published container (scripts/container-smoke.sh sets EDGE_URL): nginx, MIME types, version.
+    {
+      name: 'container',
+      testMatch: /container\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'], baseURL: process.env.EDGE_URL ?? 'http://localhost:4173' },
     },
     // WebGPU on the host NVIDIA GPU. Only defined when scripts/e2e.sh detected a GPU and passed it into the container.
     ...(process.env.VTT_GPU
@@ -62,19 +72,22 @@ export default defineConfig({
         ]
       : []),
   ],
-  webServer: [
-    {
-      command: 'npm run build && npm run preview -- --host 127.0.0.1',
-      url: 'http://localhost:4173',
-      reuseExistingServer: true,
-      timeout: 120000,
-    },
-    // Same build, served from a sub-path like GitHub Pages project sites (after the build above has run).
-    {
-      command: 'node scripts/serve-subpath.mjs',
-      url: 'http://localhost:4174/vtt-transcribe-web/',
-      reuseExistingServer: true,
-      timeout: 120000,
-    },
-  ],
+  // Against a container (EDGE_URL set) the app is already running: start no local servers.
+  webServer: process.env.EDGE_URL
+    ? []
+    : [
+        {
+          command: 'npm run build && npm run preview -- --host 127.0.0.1',
+          url: 'http://localhost:4173',
+          reuseExistingServer: true,
+          timeout: 120000,
+        },
+        // Same build, served from a sub-path like GitHub Pages project sites (after the build above has run).
+        {
+          command: 'node scripts/serve-subpath.mjs',
+          url: 'http://localhost:4174/vtt-transcribe-web/',
+          reuseExistingServer: true,
+          timeout: 120000,
+        },
+      ],
 });
