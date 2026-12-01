@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { CORS } from './cors';
 
 // Downloads the real speaker models (~100 MB) and runs them in Chromium (WASM) on e2e/fixtures/two-voices.wav:
 // a 6-turn conversation between two distinct synthetic voices (made by scripts/gen-two-voice-fixture.sh),
@@ -8,8 +9,6 @@ import { join } from 'node:path';
 // Runs in the 'real' Playwright project (needs huggingface.co); exclude it with --project=desktop etc.
 const wav = process.env.REAL_DIARIZE ?? join(process.cwd(), 'e2e/fixtures/two-voices.wav');
 test.setTimeout(900000);
-
-const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
 
 test('real speaker models agree with the reference speaker turns', async ({ page }) => {
   const truth = readFileSync(wav!.replace(/\.wav$/, '.rttm'), 'utf8')

@@ -1,4 +1,5 @@
-import { ortWasmPaths } from './ort';
+import { lockDownTransformers } from './ort';
+import { pinnedRevision } from './models';
 import { EngineError, type Progress } from './types';
 import { chunkPcm } from './audio';
 import { clusterEmbeddings, normalise, type Turn } from './speakers';
@@ -40,17 +41,22 @@ export type ModelsFactory = (req: ModelRequest) => Promise<DiarizeModels>;
 
 export const defaultModelsFactory: ModelsFactory = async ({ onFile }) => {
   const tf = await import('@huggingface/transformers');
-  tf.env.allowLocalModels = false;
-  tf.env.backends.onnx.wasm!.wasmPaths = ortWasmPaths();
+  lockDownTransformers(tf.env);
   const progress_callback = (e: { status: string; file?: string; progress?: number }) => {
     if (e.status === 'progress' && e.file) onFile(e.file, (e.progress ?? 0) / 100);
     else if (e.status === 'initiate' && e.file) onFile(e.file, 0);
   };
+  const seg = { revision: pinnedRevision(SEGMENTATION_MODEL) };
+  const emb = { revision: pinnedRevision(EMBEDDING_MODEL) };
   const [segProc, segModel, embProc, embModel] = await Promise.all([
-    tf.AutoProcessor.from_pretrained(SEGMENTATION_MODEL, { progress_callback }),
-    tf.AutoModelForAudioFrameClassification.from_pretrained(SEGMENTATION_MODEL, { dtype: 'q8', progress_callback }),
-    tf.AutoProcessor.from_pretrained(EMBEDDING_MODEL, { progress_callback }),
-    tf.AutoModel.from_pretrained(EMBEDDING_MODEL, { dtype: 'q8', progress_callback } as never),
+    tf.AutoProcessor.from_pretrained(SEGMENTATION_MODEL, { ...seg, progress_callback }),
+    tf.AutoModelForAudioFrameClassification.from_pretrained(SEGMENTATION_MODEL, {
+      ...seg,
+      dtype: 'q8',
+      progress_callback,
+    }),
+    tf.AutoProcessor.from_pretrained(EMBEDDING_MODEL, { ...emb, progress_callback }),
+    tf.AutoModel.from_pretrained(EMBEDDING_MODEL, { ...emb, dtype: 'q8', progress_callback } as never),
   ]);
   return {
     async speechSpans(samples) {

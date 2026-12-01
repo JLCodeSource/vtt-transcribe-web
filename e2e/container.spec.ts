@@ -34,3 +34,20 @@ test('serves the self-hosted ONNX Runtime with the right MIME types', async ({ r
 test('an unknown path is a 404, not the app shell', async ({ request }) => {
   expect((await request.get('./no-such-file.js')).status()).toBe(404);
 });
+
+test('sends the Content-Security-Policy header, and the page loads with no CSP violation', async ({
+  page,
+  request,
+}) => {
+  const seen: string[] = [];
+  page.on('console', (m) => /content security policy/i.test(m.text()) && seen.push(m.text()));
+  for (const path of ['./', './index.html', './version.json', './ort/ort-wasm-simd-threaded.mjs', './nope']) {
+    const csp = (await request.get(path)).headers()['content-security-policy'];
+    expect(csp, path).toContain("default-src 'self'");
+    expect(csp, path).toContain("frame-ancestors 'none'");
+    expect(csp, path).toContain("object-src 'none'");
+  }
+  await page.goto('./');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  expect(seen).toEqual([]);
+});

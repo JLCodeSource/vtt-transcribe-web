@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { CORS } from './cors';
 
 const KEY = 'sk-test-fake-0000';
-const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
 
 /** 6 s mono 16 kHz WAV: 0-3 s a 200 Hz tone ("voice A"), 3-6 s a 600 Hz tone ("voice B"). */
 function twoVoiceWav(): Buffer {

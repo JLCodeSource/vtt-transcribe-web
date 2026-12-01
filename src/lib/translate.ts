@@ -1,5 +1,7 @@
-import { ortWasmPaths } from './ort';
+import { lockDownTransformers } from './ort';
 import { EngineError, type Progress, type Segment } from './types';
+import { bearer } from './openai';
+import { opusMtId } from './models';
 import { languageName } from './languages';
 
 export interface TranslateOptions {
@@ -72,7 +74,7 @@ export class OpenAITranslator implements Translator {
     try {
       res = await doFetch(`${this.cfg.baseUrl ?? 'https://api.openai.com/v1'}/chat/completions`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${this.cfg.apiKey.trim()}`, 'Content-Type': 'application/json' },
+        headers: { Authorization: bearer(this.cfg.apiKey), 'Content-Type': 'application/json' },
         signal: o.signal,
         body: JSON.stringify({
           model: this.cfg.model ?? 'gpt-4o-mini',
@@ -112,9 +114,8 @@ export type PairFactory = (req: PairRequest) => Promise<PairTranslate>;
 
 export const defaultPairFactory: PairFactory = async ({ pair, onFile }) => {
   const tf = await import('@huggingface/transformers');
-  tf.env.allowLocalModels = false;
-  tf.env.backends.onnx.wasm!.wasmPaths = ortWasmPaths();
-  const t = await tf.pipeline('translation', `Xenova/opus-mt-${pair}`, {
+  lockDownTransformers(tf.env);
+  const t = await tf.pipeline('translation', opusMtId(pair), {
     dtype: 'q8',
     progress_callback: (e: { status: string; file?: string; progress?: number }) => {
       if (e.status === 'progress' && e.file) onFile(e.file, (e.progress ?? 0) / 100);

@@ -33,7 +33,7 @@ export default defineConfig({
     // Real Whisper + real speaker models (downloads ~140 MB from huggingface.co), once, WASM in Chromium.
     {
       name: 'real',
-      testMatch: /real-model|real-diarize|real-language|real-translate/,
+      testMatch: /real-model|real-diarize|real-language|real-translate|real-csp/,
       use: { ...devices['Desktop Chrome'] },
     },
     // The deployed shape: real on-device model served from /vtt-transcribe-web/ (what GitHub Pages does).
