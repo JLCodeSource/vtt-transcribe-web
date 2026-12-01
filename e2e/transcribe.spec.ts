@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { CORS } from './cors';
 
 const FAKE_KEY = 'sk-test-fake-0000';
 
@@ -22,8 +23,6 @@ function tinyWav(): Buffer {
 }
 const upload = (page: Page) =>
   page.getByTestId('file-input').setInputFiles({ name: 'talk.wav', mimeType: 'audio/wav', buffer: tinyWav() });
-
-const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
 
 async function mockOpenAI(page: Page, status = 200) {
   const seen: { auth?: string; model?: string; body?: string }[] = [];

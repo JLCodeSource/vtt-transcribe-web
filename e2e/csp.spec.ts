@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { CORS } from './cors';
 import { watchCsp } from './csp-watch';
 
 // The CSP in index.html must be active (it blocks injected inline script) and must not break the app:
@@ -23,11 +24,10 @@ test('the CSP is active: injected inline script and remote script are blocked', 
 test('the app works end to end under the CSP: no violations', async ({ page }) => {
   const csp = await watchCsp(page);
   await page.route('https://api.openai.com/**', async (route) => {
-    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
-    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
     await route.fulfill({
       status: 200,
-      headers: cors,
+      headers: CORS,
       contentType: 'application/json',
       body: JSON.stringify({ segments: [{ start: 0, end: 1, text: 'Hello under CSP.' }] }),
     });

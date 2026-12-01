@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { join } from 'node:path';
+import { CORS } from './cors';
 
 const KEY = 'sk-test-fake-0000';
-const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
 const fx = (n: string) => join(process.cwd(), 'e2e/fixtures', n);
 
 /** Mock OpenAI; records each upload (size + WAV header) and answers with one segment at 1-2 s. */
