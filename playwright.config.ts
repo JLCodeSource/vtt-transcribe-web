@@ -22,7 +22,11 @@ export default defineConfig({
       grepInvert: /aac/,
       use: { ...devices['Pixel 7'] },
     },
-    { name: 'firefox', testIgnore: /(real-.*|gpu|subpath|container)\.spec\.ts/, use: { ...devices['Desktop Firefox'] } },
+    {
+      name: 'firefox',
+      testIgnore: /(real-.*|gpu|subpath|container)\.spec\.ts/,
+      use: { ...devices['Desktop Firefox'] },
+    },
     { name: 'webkit', testIgnore: /(real-.*|gpu|subpath|container)\.spec\.ts/, use: { ...devices['Desktop Safari'] } },
     // Branded Chrome (has AAC/H.264): media spec only. Needs `npx playwright install chrome`.
     { name: 'chrome', testMatch: /media\.spec\.ts/, use: { ...devices['Desktop Chrome'], channel: 'chrome' } },
@@ -69,19 +73,21 @@ export default defineConfig({
       : []),
   ],
   // Against a container (EDGE_URL set) the app is already running: start no local servers.
-  webServer: process.env.EDGE_URL ? [] : [
-    {
-      command: 'npm run build && npm run preview -- --host 127.0.0.1',
-      url: 'http://localhost:4173',
-      reuseExistingServer: true,
-      timeout: 120000,
-    },
-    // Same build, served from a sub-path like GitHub Pages project sites (after the build above has run).
-    {
-      command: 'node scripts/serve-subpath.mjs',
-      url: 'http://localhost:4174/vtt-transcribe-web/',
-      reuseExistingServer: true,
-      timeout: 120000,
-    },
-  ],
+  webServer: process.env.EDGE_URL
+    ? []
+    : [
+        {
+          command: 'npm run build && npm run preview -- --host 127.0.0.1',
+          url: 'http://localhost:4173',
+          reuseExistingServer: true,
+          timeout: 120000,
+        },
+        // Same build, served from a sub-path like GitHub Pages project sites (after the build above has run).
+        {
+          command: 'node scripts/serve-subpath.mjs',
+          url: 'http://localhost:4174/vtt-transcribe-web/',
+          reuseExistingServer: true,
+          timeout: 120000,
+        },
+      ],
 });
