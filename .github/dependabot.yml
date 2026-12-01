@@ -1,31 +1,28 @@
-# Weekly, grouped, low-noise. Security fixes arrive immediately regardless (Dependabot security updates are a repo setting).
+# Maintenance mode: security updates only (bead vtt-maintenance-mode).
+# open-pull-requests-limit: 0 switches off routine version-update PRs but keeps Dependabot security updates
+# (a repository setting), which still open PRs for advisories. Routine bumps are done by hand, deliberately:
+# the Playwright npm package must move together with the e2e image (Dockerfile.e2e), and Node and nginx follow the
+# LTS used in CI rather than the newest tag.
 version: 2
 updates:
   - package-ecosystem: 'npm'
     directory: '/'
     schedule:
-      interval: 'weekly'
-      day: 'monday'
-    open-pull-requests-limit: 3
-    groups:
-      npm-minor-and-patch:
-        update-types: ['minor', 'patch']
+      interval: 'monthly'
+    open-pull-requests-limit: 0
     commit-message:
       prefix: 'deps'
   - package-ecosystem: 'github-actions'
     directory: '/'
     schedule:
       interval: 'monthly'
-    open-pull-requests-limit: 2
-    groups:
-      actions:
-        patterns: ['*']
+    open-pull-requests-limit: 0
     commit-message:
       prefix: 'ci'
   - package-ecosystem: 'docker'
     directory: '/'
     schedule:
       interval: 'monthly'
-    open-pull-requests-limit: 2
+    open-pull-requests-limit: 0
     commit-message:
       prefix: 'deps(docker)'
