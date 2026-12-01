@@ -1,4 +1,4 @@
-import { ortWasmPaths } from './ort';
+import { lockDownTransformers } from './ort';
 import { pinnedRevision } from './models';
 import { EngineError, type Engine, type Segment, type TranscribeOptions } from './types';
 import { chunkPcm, decodeToMono16k } from './audio';
@@ -78,9 +78,7 @@ export function hasWebGpu(): boolean {
 /** Lazy-loads transformers.js (a separate chunk) only when the on-device engine is used. */
 export const defaultFactory: PipelineFactory = async ({ hfId, device, onFile }) => {
   const { pipeline, env } = await import('@huggingface/transformers');
-  env.allowLocalModels = false;
-  // Serve ONNX Runtime wasm from this origin (public/ort), never from a CDN.
-  env.backends.onnx.wasm!.wasmPaths = ortWasmPaths();
+  lockDownTransformers(env);
   const dtype =
     device === 'webgpu'
       ? { encoder_model: 'fp32', decoder_model_merged: 'q4' }

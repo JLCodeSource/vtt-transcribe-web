@@ -1,4 +1,4 @@
-import { ortWasmPaths } from './ort';
+import { lockDownTransformers } from './ort';
 import { EngineError, type Progress, type Segment } from './types';
 import { bearer } from './openai';
 import { opusMtId } from './models';
@@ -114,8 +114,7 @@ export type PairFactory = (req: PairRequest) => Promise<PairTranslate>;
 
 export const defaultPairFactory: PairFactory = async ({ pair, onFile }) => {
   const tf = await import('@huggingface/transformers');
-  tf.env.allowLocalModels = false;
-  tf.env.backends.onnx.wasm!.wasmPaths = ortWasmPaths();
+  lockDownTransformers(tf.env);
   const t = await tf.pipeline('translation', opusMtId(pair), {
     dtype: 'q8',
     progress_callback: (e: { status: string; file?: string; progress?: number }) => {
