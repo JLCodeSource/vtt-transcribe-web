@@ -1,6 +1,6 @@
 // Characterisation: where the bring-your-own OpenAI key lives and where it goes. Passes on arrival.
-import { readdirSync, readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { appSources } from './sources';
 import { clearLocalSettings, forgetKey, loadSavedKey, saveKey } from '../lib/settings';
 import { OpenAIEngine } from '../lib/openai';
 import { OpenAITranslator } from '../lib/translate';
@@ -55,11 +55,7 @@ describe('where the key is sent', () => {
   });
 
   it('is never logged: no console call in the app sources', () => {
-    const files = (d: string): string[] =>
-      readdirSync(d, { withFileTypes: true }).flatMap((e) =>
-        e.isDirectory() ? (e.name === '__tests__' ? [] : files(`${d}/${e.name}`)) : [`${d}/${e.name}`],
-      );
-    for (const f of files('src').filter((f) => /\.(svelte|ts)$/.test(f)))
-      expect(readFileSync(f, 'utf8'), f).not.toMatch(/console\.(log|debug|info|warn|error|trace)/);
+    for (const { path, text } of appSources())
+      expect(text, path).not.toMatch(/console\.(log|debug|info|warn|error|trace)/);
   });
 });

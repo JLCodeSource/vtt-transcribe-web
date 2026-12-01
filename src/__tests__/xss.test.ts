@@ -1,8 +1,8 @@
 // Characterisation: pins that user-controlled text (transcript, speaker names, file names) is rendered as
 // text, never as HTML. Passes on arrival: no production change.
 import { mount, unmount } from 'svelte';
-import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
+import { appSources } from './sources';
 import TranscriptViewer from '../components/TranscriptViewer.svelte';
 import Jobs from '../components/Jobs.svelte';
 import { toJson, toSrt, toTxt, toVtt } from '../lib/format';
@@ -109,16 +109,10 @@ describe('hostile text is rendered escaped', () => {
 });
 
 describe('no component can inject raw HTML', () => {
-  const dir = 'src';
-  const files = (d: string): string[] =>
-    readdirSync(d, { withFileTypes: true }).flatMap((e) =>
-      e.isDirectory() ? (e.name === '__tests__' ? [] : files(`${d}/${e.name}`)) : [`${d}/${e.name}`],
-    );
   it('uses no {@html}, innerHTML, outerHTML, insertAdjacentHTML, document.write or eval', () => {
-    for (const f of files(dir).filter((f) => /\.(svelte|ts)$/.test(f))) {
-      expect(readFileSync(f, 'utf8'), f).not.toMatch(
+    for (const { path, text } of appSources())
+      expect(text, path).not.toMatch(
         /\{@html|\.innerHTML|\.outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function\(/,
       );
-    }
   });
 });
