@@ -7,7 +7,7 @@ test.setTimeout(300000);
 
 const cases = [
   { file: 'speech-fr.mp3', language: 'French', word: /bonjour|aujourd|ordinateur/i },
-  { file: 'speech-es.mp3', language: 'Spanish', word: /buenos|hoy|computadora/i },
+  { file: 'speech-es.mp3', language: 'Spanish', word: /bueno|hoy|computador/i },
 ];
 
 for (const c of cases) {

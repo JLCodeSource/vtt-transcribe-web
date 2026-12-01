@@ -28,7 +28,7 @@ jobs:
     env:
       IMAGE: ghcr.io/jlcodesource/vtt-transcribe-web
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Plain docker commands: this repo's Actions policy allows only GitHub-owned actions (no docker/*).
       # ubuntu-latest is amd64, so the image is amd64 only.
       - name: Build
