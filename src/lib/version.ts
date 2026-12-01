@@ -6,11 +6,15 @@ export interface BuildVersion {
 
 /** Relative URL, so it resolves under any sub-path (GitHub Pages) as well as at the root (edge container). */
 export async function loadVersion(fetchFn: typeof fetch = fetch): Promise<BuildVersion | null> {
-  const res = await fetchFn('./version.json', { cache: 'no-store' });
-  const body = (await res.json()) as { sha: string };
-  return { sha: body.sha, short: body.sha.slice(0, 7) };
+  try {
+    const res = await fetchFn('./version.json', { cache: 'no-store' });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { sha?: unknown };
+    if (typeof body.sha !== 'string' || !body.sha) return null;
+    return { sha: body.sha, short: body.sha.slice(0, 7) };
+  } catch {
+    return null;
+  }
 }
 
-export function versionLabel(_v: BuildVersion | null): string {
-  return '';
-}
+export const versionLabel = (v: BuildVersion | null): string => (v ? `Build ${v.short}` : '');
