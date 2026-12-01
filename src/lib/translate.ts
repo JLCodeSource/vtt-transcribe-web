@@ -1,6 +1,7 @@
 import { ortWasmPaths } from './ort';
 import { EngineError, type Progress, type Segment } from './types';
 import { bearer } from './openai';
+import { opusMtId } from './models';
 import { languageName } from './languages';
 
 export interface TranslateOptions {
@@ -115,7 +116,7 @@ export const defaultPairFactory: PairFactory = async ({ pair, onFile }) => {
   const tf = await import('@huggingface/transformers');
   tf.env.allowLocalModels = false;
   tf.env.backends.onnx.wasm!.wasmPaths = ortWasmPaths();
-  const t = await tf.pipeline('translation', `Xenova/opus-mt-${pair}`, {
+  const t = await tf.pipeline('translation', opusMtId(pair), {
     dtype: 'q8',
     progress_callback: (e: { status: string; file?: string; progress?: number }) => {
       if (e.status === 'progress' && e.file) onFile(e.file, (e.progress ?? 0) / 100);

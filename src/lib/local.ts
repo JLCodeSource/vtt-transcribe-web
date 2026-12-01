@@ -1,4 +1,5 @@
 import { ortWasmPaths } from './ort';
+import { pinnedRevision } from './models';
 import { EngineError, type Engine, type Segment, type TranscribeOptions } from './types';
 import { chunkPcm, decodeToMono16k } from './audio';
 
@@ -86,6 +87,7 @@ export const defaultFactory: PipelineFactory = async ({ hfId, device, onFile }) 
       : { encoder_model: 'q8', decoder_model_merged: 'q8' };
   const asr = await pipeline('automatic-speech-recognition', hfId, {
     device,
+    revision: pinnedRevision(hfId),
     dtype: dtype as never,
     progress_callback: (e: { status: string; file?: string; progress?: number }) => {
       if (e.status === 'progress' && e.file) onFile(e.file, (e.progress ?? 0) / 100);
