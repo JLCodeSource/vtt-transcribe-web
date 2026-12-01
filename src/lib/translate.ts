@@ -1,5 +1,6 @@
 import { ortWasmPaths } from './ort';
 import { EngineError, type Progress, type Segment } from './types';
+import { bearer } from './openai';
 import { languageName } from './languages';
 
 export interface TranslateOptions {
@@ -72,7 +73,7 @@ export class OpenAITranslator implements Translator {
     try {
       res = await doFetch(`${this.cfg.baseUrl ?? 'https://api.openai.com/v1'}/chat/completions`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${this.cfg.apiKey.trim()}`, 'Content-Type': 'application/json' },
+        headers: { Authorization: bearer(this.cfg.apiKey), 'Content-Type': 'application/json' },
         signal: o.signal,
         body: JSON.stringify({
           model: this.cfg.model ?? 'gpt-4o-mini',

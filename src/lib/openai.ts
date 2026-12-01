@@ -1,6 +1,9 @@
 import { EngineError, type Engine, type Segment, type TranscribeOptions } from './types';
 import { chunkPcm, decodeToMono16k, encodeWav } from './audio';
 
+/** The only place the API key becomes a header: it is sent to OpenAI and nowhere else. */
+export const bearer = (apiKey: string): string => `Bearer ${apiKey.trim()}`;
+
 /** OpenAI's hard upload limit is 25 MB; stay under it. */
 export const MAX_DIRECT_BYTES = 24 * 1024 * 1024;
 /** 10 min of 16 kHz mono WAV ≈ 19 MB. */
@@ -82,7 +85,7 @@ export class OpenAIEngine implements Engine {
     try {
       res = await doFetch(`${this.cfg.baseUrl ?? 'https://api.openai.com/v1'}/audio/transcriptions`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${this.cfg.apiKey.trim()}` },
+        headers: { Authorization: bearer(this.cfg.apiKey) },
         body: form,
         signal: options.signal,
       });
