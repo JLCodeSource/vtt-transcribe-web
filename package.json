@@ -25,7 +25,7 @@
   "devDependencies": {
     "@eslint/compat": "^1.4.1",
     "@eslint/js": "^9.39.5",
-    "@playwright/test": "1.49.1",
+    "@playwright/test": "1.65.2",
     "@sveltejs/vite-plugin-svelte": "^7.0.0",
     "@tsconfig/svelte": "^5.0.8",
     "@vitest/coverage-v8": "^5.1.0",
