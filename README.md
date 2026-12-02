@@ -9,6 +9,13 @@ Turn audio and video into text, entirely in your browser. There is no backend, n
 - **Optional extras.** Translation, and "who spoke when" speaker labels you can review, rename, merge and split.
 - **Export** as SRT, VTT, TXT or JSON. Light, dark and auto theme; works on phones.
 
+## Status
+
+**Maintenance mode.** Security fixes and dependency security updates only; no new features are planned. Issues are welcome.
+
+- Latest release: none tagged; the live site is built from `main` and deployed by GitHub Pages.
+- Runs at https://jlcodesource.github.io/vtt-transcribe-web/.
+
 ## How to use it
 
 1. Open the live site and drop in one or more audio or video files (mp3, wav, m4a, ogg, webm, mp4, mov).
