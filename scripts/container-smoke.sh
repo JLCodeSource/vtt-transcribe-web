@@ -16,4 +16,4 @@ docker network create "$NAME" >/dev/null
 trap 'docker rm -f "$NAME" >/dev/null 2>&1; docker network rm "$NAME" >/dev/null 2>&1' EXIT
 docker run -d --name "$NAME" --network "$NAME" "$IMAGE" >/dev/null
 docker run --rm --network "$NAME" -e HOME=/tmp -e EDGE_URL="http://$NAME" -e EXPECT_SHA="${EXPECT_SHA:-$SHA}" \
-  -v "$PWD":/w -w /w mcr.microsoft.com/playwright:v1.49.1-jammy sh -c '[ -d node_modules ] || npm ci --silent; npx playwright test --project=container'
+  -v "$PWD":/w -w /w mcr.microsoft.com/playwright:v1.65.2-jammy@sha256:8f1abdf2c107803994031a9e15192ff02442ac4a37897712e8e88b7e35a4d6c3 sh -c '[ -d node_modules ] || npm ci --silent; npx playwright test --project=container'
