@@ -16,6 +16,8 @@ Turn audio and video into text, entirely in your browser. There is no backend, n
 - Latest release: none tagged; the live site is built from `main` and deployed by GitHub Pages.
 - Runs at https://jlcodesource.github.io/vtt-transcribe-web/.
 
+How the three vtt repos build, publish and deploy, with diagrams: [ARCHITECTURE.md](https://github.com/JLCodeSource/vtt-transcribe-server/blob/main/docs/ARCHITECTURE.md) in vtt-transcribe-server.
+
 ## How to use it
 
 1. Open the live site and drop in one or more audio or video files (mp3, wav, m4a, ogg, webm, mp4, mov).
