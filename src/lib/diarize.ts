@@ -90,13 +90,18 @@ export interface DiarizeOptions {
   signal?: AbortSignal;
 }
 
-/** Join same-class spans of one window that are within `gap` seconds into single stretches. */
+/** Join same-class spans that are within `gap` seconds into single stretches. */
 export function mergeSpans(spans: RawSpan[], gap = 0.3): RawSpan[] {
   const out: RawSpan[] = [];
+  const latest = new Map<number | undefined, RawSpan>(); // newest span of each class, so no scan of `out` per span
   for (const s of spans.slice().sort((a, b) => a.start - b.start)) {
-    const last = [...out].reverse().find((o) => o.id === s.id);
+    const last = latest.get(s.id);
     if (last && s.start - last.end <= gap) last.end = Math.max(last.end, s.end);
-    else out.push({ ...s });
+    else {
+      const span = { ...s };
+      out.push(span);
+      latest.set(s.id, span);
+    }
   }
   return out;
 }
@@ -119,11 +124,12 @@ export class Diarizer {
         fraction: (i / windows.length) * 0.5,
         message: `Finding speech ${i + 1} of ${windows.length}…`,
       });
-      for (const s of mergeSpans(await models.speechSpans(windows[i].samples))) {
-        spans.push({ start: s.start + windows[i].offset, end: s.end + windows[i].offset });
+      for (const s of await models.speechSpans(windows[i].samples)) {
+        spans.push({ start: s.start + windows[i].offset, end: s.end + windows[i].offset, id: s.id });
       }
     }
-    const stretches = spans.sort((a, b) => a.start - b.start).filter((s) => s.end - s.start >= MIN_TURN_SECONDS);
+    // join across window boundaries too, and only then drop what is too short to be a turn
+    const stretches = mergeSpans(spans).filter((s) => s.end - s.start >= MIN_TURN_SECONDS);
     if (!stretches.length) return [];
 
     // 2. a voice fingerprint per stretch

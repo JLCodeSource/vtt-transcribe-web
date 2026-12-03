@@ -349,17 +349,15 @@ export class JobService {
     await this.refresh();
   }
 
-  /** Everything this app keeps in the browser's database; queue and memory too. */
+  /** Hide the current storage message. */
   dismissStorageError(): void {
     this.storageError = '';
     this.changed();
   }
 
+  /** Delete everything this app keeps: the queue (aborting the running job), the browser's database and memory. */
   async deleteAll(): Promise<void> {
-    for (const i of this.queue.items) {
-      this.queue.cancel(i.id);
-      this.queue.remove(i.id);
-    }
+    this.queue.clear();
     await this.d.store.clear();
     this.files.clear();
     this.options.clear();

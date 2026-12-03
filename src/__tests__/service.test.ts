@@ -533,9 +533,9 @@ describe('JobService characterisation', () => {
       expect(fn).toHaveBeenCalled();
     });
 
-    it('deleteAll drops waiting items, but the cancelled running item stays listed (pinned)', async () => {
+    it('deleteAll aborts and removes the running item and drops the waiting ones; nothing is left listed or stored', async () => {
       const signals: AbortSignal[] = [];
-      const { svc } = build(
+      const { svc, store, settled } = build(
         (_item, ctx) =>
           new Promise((_, reject) => {
             signals.push(ctx.signal);
@@ -547,7 +547,12 @@ describe('JobService characterisation', () => {
       await svc.deleteAll();
       expect(signals[0].aborted).toBe(true);
       expect(svc.files.size).toBe(0);
-      await vi.waitFor(() => expect(svc.queue.items.map((i) => [i.name, i.status])).toEqual([['a.wav', 'cancelled']]));
+      expect(svc.queue.items).toEqual([]); // the running job too, straight away
+      await new Promise((r) => setTimeout(r, 20)); // let the aborted run settle
+      expect(svc.queue.items).toEqual([]);
+      expect(await store.list()).toEqual([]);
+      expect(svc.jobs).toEqual([]);
+      expect(settled).toEqual([]);
       expect(signals).toHaveLength(1); // b.wav never ran
     });
   });
