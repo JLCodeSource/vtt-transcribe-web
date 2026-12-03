@@ -133,6 +133,11 @@ export const defaultPairFactory: PairFactory = async ({ pair, onFile }) => {
   return run;
 };
 
+/** Opus-MT pairs needed to go from one language to another: direct with English, otherwise via English. */
+export function hopsFor(from: string, to: string): string[] {
+  return from === 'en' || to === 'en' ? [`${from}-${to}`] : [`${from}-en`, `en-${to}`];
+}
+
 /**
  * Translates on this device with small Opus-MT models (~75 MB per direction). Pairs that do not
  * involve English are routed through English (two hops).
@@ -144,7 +149,7 @@ export class LocalTranslator implements Translator {
   async translate(segments: Segment[], o: TranslateOptions): Promise<string[]> {
     const from = !o.from || o.from === 'auto' ? 'en' : o.from;
     if (from === o.to) return segments.map((s) => s.text);
-    const hops: string[] = from === 'en' || o.to === 'en' ? [`${from}-${o.to}`] : [`${from}-en`, `en-${o.to}`];
+    const hops = hopsFor(from, o.to);
     let texts = segments.map((s) => s.text);
     for (let h = 0; h < hops.length; h++) {
       const run = await this.pair(hops[h], o);

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LOCAL_MODELS } from '../lib/local';
 import { EMBEDDING_MODEL, SEGMENTATION_MODEL } from '../lib/diarize';
 import { LANGUAGES } from '../lib/languages';
+import { hopsFor } from '../lib/translate';
 import { opusMtId, pinnedRevision } from '../lib/models';
 
 const SHA = /^[0-9a-f]{40}$/;
@@ -28,7 +29,7 @@ function offeredPairs(): string[] {
   for (const [from] of LANGUAGES)
     for (const [to] of LANGUAGES) {
       if (from === to) continue;
-      for (const hop of from === 'en' || to === 'en' ? [`${from}-${to}`] : [`${from}-en`, `en-${to}`]) out.add(hop);
+      for (const hop of hopsFor(from, to)) out.add(hop);
     }
   return [...out];
 }
