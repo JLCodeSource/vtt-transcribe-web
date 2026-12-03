@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { LocalTranslator, OpenAITranslator, parseBatch } from '../lib/translate';
+import { LocalTranslator, OpenAITranslator, canTranslateLocally, parseBatch } from '../lib/translate';
 import { toSrt, toTxt, view } from '../lib/format';
 
 const segs = [
@@ -332,5 +332,21 @@ describe('LocalTranslator characterisation', () => {
     const bare = new LocalTranslator(async ({ pair }) => tag(pair));
     await bare.translate(segs, { from: 'en', to: 'es' });
     await expect(bare.dispose()).resolves.toBeUndefined();
+  });
+});
+
+describe('canTranslateLocally', () => {
+  it('is true when every hop has a published Opus-MT model', () => {
+    expect(canTranslateLocally('en', 'fr')).toBe(true);
+    expect(canTranslateLocally('de', 'en')).toBe(true);
+    expect(canTranslateLocally('de', 'fr')).toBe(true); // de-en then en-fr
+    expect(canTranslateLocally('ja', 'en')).toBe(true);
+  });
+  it('is false when a hop has no published model (Portuguese, and Japanese as a target)', () => {
+    expect(canTranslateLocally('en', 'pt')).toBe(false);
+    expect(canTranslateLocally('pt', 'en')).toBe(false);
+    expect(canTranslateLocally('en', 'ja')).toBe(false);
+    expect(canTranslateLocally('fr', 'pt')).toBe(false); // second hop en-pt
+    expect(canTranslateLocally('pt', 'fr')).toBe(false); // first hop pt-en
   });
 });

@@ -140,6 +140,11 @@ export function hopsFor(from: string, to: string): string[] {
   return from === 'en' || to === 'en' ? [`${from}-${to}`] : [`${from}-en`, `en-${to}`];
 }
 
+/** Whether on-device translation can go from one language to another, i.e. every hop has a pinned Opus-MT model. */
+export function canTranslateLocally(from: string, to: string): boolean {
+  return false;
+}
+
 /**
  * Translates on this device with small Opus-MT models (~75 MB per direction). Pairs that do not
  * involve English are routed through English (two hops).
