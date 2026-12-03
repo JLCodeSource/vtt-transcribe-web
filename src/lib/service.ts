@@ -356,10 +356,7 @@ export class JobService {
   }
 
   async deleteAll(): Promise<void> {
-    for (const i of this.queue.items) {
-      this.queue.cancel(i.id);
-      this.queue.remove(i.id);
-    }
+    this.queue.clear();
     await this.d.store.clear();
     this.files.clear();
     this.options.clear();

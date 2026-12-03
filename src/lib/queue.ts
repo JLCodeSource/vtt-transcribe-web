@@ -105,6 +105,13 @@ export class JobQueue<I, R> {
     }
   }
 
+  /** Abort the running item and drop every item, running or not. The aborted run ends detached and is never reported. */
+  clear(): void {
+    this.current?.abort.abort();
+    this.list = [];
+    this.emit();
+  }
+
   private pumping = false;
   private async pump(): Promise<void> {
     if (this.pumping) return; // the single worker loop: this is what guarantees no concurrency
