@@ -15,7 +15,6 @@ const opts: JobOptions = {
   speakerCount: 'auto',
 };
 const file = (n: string) => new File(['x'], n);
-const wait = () => new Promise((r) => setTimeout(r, 80));
 
 function make(
   o: {
@@ -28,8 +27,15 @@ function make(
   const clock = o.clock ?? { t: Date.UTC(2026, 0, 1) };
   const idb = 'idb' in o ? o.idb : new IDBFactory();
   const ran: string[] = [];
+  let count = 0;
+  let waiters: { n: number; resolve: () => void }[] = [];
   const svc = new JobService({
     store: new JobStore(idb as IDBFactory),
+    onSettled: () => {
+      count++;
+      for (const w of waiters) if (count >= w.n) w.resolve();
+      waiters = waiters.filter((w) => count < w.n);
+    },
     now: () => clock.t,
     defaultRetention: () => ({ mode: 'days', days: 7 }),
     keepAudio: () => !!o.keepAudio,
@@ -46,14 +52,17 @@ function make(
       );
     },
   });
-  return { svc, ran, clock, idb };
+  /** Resolves once n items in total have settled (saved and refreshed), however slow the machine is. */
+  const settled = (n: number) =>
+    count >= n ? Promise.resolve() : new Promise<void>((resolve) => waiters.push({ n, resolve }));
+  return { svc, ran, clock, idb, settled };
 }
 
 describe('JobService', () => {
   it('runs several files in submit order and saves each result with a 7 day expiry', async () => {
-    const { svc, ran, clock } = make();
+    const { svc, ran, clock, settled } = make();
     svc.submit([file('a.wav'), file('b.wav'), file('c.wav')], opts);
-    await wait();
+    await settled(3);
     expect(ran).toEqual(['a.wav', 'b.wav', 'c.wav']);
     expect(svc.queue.items).toHaveLength(0); // saved results leave the live list
     expect(svc.stored.map((j) => j.name).sort()).toEqual(['a.wav', 'b.wav', 'c.wav']);
@@ -63,7 +72,7 @@ describe('JobService', () => {
   it('results survive a reload (new service on the same database) and never contain the API key or audio', async () => {
     const a = make();
     a.svc.submit([file('a.wav')], opts);
-    await wait();
+    await a.settled(1);
     const b = make({ idb: a.idb });
     await b.svc.refresh();
     expect(b.svc.jobs).toHaveLength(1);
@@ -74,18 +83,18 @@ describe('JobService', () => {
   });
 
   it('keeps the audio only when the user opted in', async () => {
-    const { svc } = make({ keepAudio: true });
+    const { svc, settled } = make({ keepAudio: true });
     svc.submit([file('a.wav')], opts);
-    await wait();
+    await settled(1);
     expect(svc.stored[0].hasAudio).toBe(true);
     svc.files.clear(); // simulate a reload
     expect(await svc.audioFor(svc.stored[0].id)).toBeDefined();
   });
 
   it('sweeps expired results using the injected clock, and honours a per-item override', async () => {
-    const { svc, clock } = make();
+    const { svc, clock, settled } = make();
     svc.submit([file('a.wav'), file('b.wav')], opts);
-    await wait();
+    await settled(2);
     const [first, second] = [...svc.stored].sort((x, y) => x.name.localeCompare(y.name));
     await svc.setRetention(second.id, { mode: 'keep' });
     clock.t += 6 * DAY_MS;
@@ -96,9 +105,9 @@ describe('JobService', () => {
   });
 
   it('delete after download removes the item after the grace period', async () => {
-    const { svc, clock } = make();
+    const { svc, clock, settled } = make();
     svc.submit([file('a.wav')], opts);
-    await wait();
+    await settled(1);
     const id = svc.stored[0].id;
     await svc.setRetention(id, { mode: 'afterDownload' });
     clock.t += 365 * DAY_MS;
@@ -111,19 +120,19 @@ describe('JobService', () => {
 
   it('with reviewFirst, defers translation until the speakers are reviewed, then queues it', async () => {
     const turns = [{ start: 0, end: 1, embedding: Float32Array.from([1, 0]), speaker: 0 }];
-    const { svc, ran } = make({
+    const { svc, ran, settled } = make({
       runner: (k) =>
         k === 'process'
           ? { kind: 'process', segments: [{ start: 0, end: 1, text: 'hi' }], turns, ranOn: 'test', detectedLang: 'en' }
           : { kind: 'translate', segments: [{ start: 0, end: 1, text: 'hi', translation: 'hola' }] },
     });
     svc.submit([file('a.wav')], { ...opts, diarize: true, target: 'es', reviewFirst: true });
-    await wait();
+    await settled(1);
     const job = svc.stored[0];
     expect(job.awaitingReview).toBe(true);
     expect(ran).toEqual(['a.wav']);
     await svc.finishReview(job.id, turns, { 0: 'Ada' });
-    await wait();
+    await settled(2);
     expect(ran).toEqual(['a.wav', 'a.wav']);
     const done = svc.stored[0];
     expect(done.awaitingReview).toBe(false);
@@ -135,7 +144,7 @@ describe('JobService', () => {
 
   it('by default nothing is deferred: translation already happened, only the speaker review is left', async () => {
     const turns = [{ start: 0, end: 1, embedding: Float32Array.from([1, 0]), speaker: 0 }];
-    const { svc, ran } = make({
+    const { svc, ran, settled } = make({
       runner: () => ({
         kind: 'process',
         segments: [{ start: 0, end: 1, text: 'hi', translation: 'hola' }],
@@ -145,20 +154,20 @@ describe('JobService', () => {
       }),
     });
     svc.submit([file('a.wav')], { ...opts, diarize: true, target: 'es' });
-    await wait();
+    await settled(1);
     expect(svc.stored[0].awaitingReview).toBe(true);
     expect(svc.stored[0].translate).toBeNull();
     await svc.finishReview(svc.stored[0].id, turns, { 0: 'Ada' });
-    await wait();
+    expect(svc.queue.items).toEqual([]); // nothing was queued by the review, so there is nothing to wait for
     expect(ran).toEqual(['a.wav']); // no second (translate) task
     expect(svc.stored[0].translations.es.texts).toEqual(['hola']);
     expect(svc.stored[0].segments[0].translation).toBeUndefined();
   });
 
   it('a storage failure keeps the result in memory with a message instead of losing it', async () => {
-    const { svc } = make({ idb: null as unknown as IDBFactory });
+    const { svc, settled } = make({ idb: null as unknown as IDBFactory });
     svc.submit([file('a.wav')], opts);
-    await wait();
+    await settled(1);
     expect(svc.stored).toHaveLength(0);
     expect(svc.jobs).toHaveLength(1);
     expect(svc.isUnsaved(svc.jobs[0].id)).toBe(true);
@@ -166,9 +175,9 @@ describe('JobService', () => {
   });
 
   it('deleteAll empties the store and the queue', async () => {
-    const { svc } = make();
+    const { svc, settled } = make();
     svc.submit([file('a.wav')], opts);
-    await wait();
+    await settled(1);
     await svc.deleteAll();
     expect(svc.jobs).toEqual([]);
     expect(svc.storageError).toBe('');
@@ -548,7 +557,7 @@ describe('JobService characterisation', () => {
       expect(signals[0].aborted).toBe(true);
       expect(svc.files.size).toBe(0);
       expect(svc.queue.items).toEqual([]); // the running job too, straight away
-      await new Promise((r) => setTimeout(r, 20)); // let the aborted run settle
+      await new Promise((r) => setTimeout(r)); // one macrotask: the aborted run's microtask chain has finished
       expect(svc.queue.items).toEqual([]);
       expect(await store.list()).toEqual([]);
       expect(svc.jobs).toEqual([]);
