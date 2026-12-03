@@ -93,10 +93,15 @@ export interface DiarizeOptions {
 /** Join same-class spans that are within `gap` seconds into single stretches. */
 export function mergeSpans(spans: RawSpan[], gap = 0.3): RawSpan[] {
   const out: RawSpan[] = [];
+  const latest = new Map<number | undefined, RawSpan>(); // newest span of each class, so no scan of `out` per span
   for (const s of spans.slice().sort((a, b) => a.start - b.start)) {
-    const last = [...out].reverse().find((o) => o.id === s.id);
+    const last = latest.get(s.id);
     if (last && s.start - last.end <= gap) last.end = Math.max(last.end, s.end);
-    else out.push({ ...s });
+    else {
+      const span = { ...s };
+      out.push(span);
+      latest.set(s.id, span);
+    }
   }
   return out;
 }
