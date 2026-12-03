@@ -2,6 +2,7 @@
   import { LOCAL_MODELS, hasWebGpu } from '../lib/local';
   import { LANGUAGES } from '../lib/languages';
   import { DIARIZE_DOWNLOAD } from '../lib/diarize';
+  import { localTargets } from '../lib/translate';
 
   export type EngineChoice = 'openai' | 'local';
   interface Props {
@@ -26,6 +27,11 @@
   const gpu = hasWebGpu();
   const picked = $derived(LOCAL_MODELS.find((m) => m.id === model) ?? LOCAL_MODELS[1]);
   const LANGS: Array<[string, string]> = [['auto', 'Detect automatically'], ...LANGUAGES];
+  // On this device only languages with a published translation model are offered; OpenAI translates into any.
+  const targets = $derived(engine === 'local' ? localTargets(language) : LANGUAGES);
+  $effect(() => {
+    if (target && !targets.some(([c]) => c === target)) target = '';
+  });
 </script>
 
 <fieldset class="picker">
@@ -102,12 +108,13 @@
   <label for="target" class="lang">Translate the transcript into</label>
   <select id="target" bind:value={target}>
     <option value="">Don't translate</option>
-    {#each LANGUAGES as [code, name] (code)}<option value={code}>{name}</option>{/each}
+    {#each targets as [code, name] (code)}<option value={code}>{name}</option>{/each}
   </select>
   {#if target && engine === 'local'}
     <p class="hint">
       On-device translation uses small models (≈ 75 MB per language pair) and is rougher than OpenAI. Languages other
-      than English are translated via English. Set the spoken language above.
+      than English are translated via English. Set the spoken language above. Portuguese, and Japanese as a target, are
+      only available with OpenAI.
     </p>
   {/if}
 
