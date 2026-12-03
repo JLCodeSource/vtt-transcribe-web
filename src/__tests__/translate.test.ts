@@ -144,7 +144,9 @@ describe('OpenAITranslator characterisation', () => {
   });
 
   it('an empty translation, a missing choice or an empty reply falls back to the original text', async () => {
-    const f = vi.fn(async () => new Response(JSON.stringify({ choices: [{ message: { content: 'LINE_0:\nLINE_1: B' } }] })));
+    const f = vi.fn(
+      async () => new Response(JSON.stringify({ choices: [{ message: { content: 'LINE_0:\nLINE_1: B' } }] })),
+    );
     expect(await new OpenAITranslator({ apiKey: 'k', fetchImpl: f }).translate(segs, { to: 'es' })).toEqual([
       'Hello',
       'B',
@@ -157,7 +159,9 @@ describe('OpenAITranslator characterisation', () => {
   });
 
   it('lines numbered outside the batch are ignored', async () => {
-    const f = vi.fn(async () => new Response(JSON.stringify({ choices: [{ message: { content: 'LINE_5: X\nLINE_1: B' } }] })));
+    const f = vi.fn(
+      async () => new Response(JSON.stringify({ choices: [{ message: { content: 'LINE_5: X\nLINE_1: B' } }] })),
+    );
     expect(await new OpenAITranslator({ apiKey: 'k', fetchImpl: f }).translate(segs, { to: 'es' })).toEqual([
       'Hello',
       'B',
@@ -166,29 +170,29 @@ describe('OpenAITranslator characterisation', () => {
 
   it('a blank key is an auth error before any request', async () => {
     const f = vi.fn();
-    await expect(new OpenAITranslator({ apiKey: '  ', fetchImpl: f }).translate(segs, { to: 'es' })).rejects.toMatchObject(
-      { kind: 'auth', message: 'Enter your OpenAI API key first.' },
-    );
+    await expect(
+      new OpenAITranslator({ apiKey: '  ', fetchImpl: f }).translate(segs, { to: 'es' }),
+    ).rejects.toMatchObject({ kind: 'auth', message: 'Enter your OpenAI API key first.' });
     expect(f).not.toHaveBeenCalled();
   });
 
   it('maps HTTP failures: 429 rate-limit, other non-OK bad-request', async () => {
     const st = (status: number) => vi.fn(async () => new Response('{}', { status }));
-    await expect(new OpenAITranslator({ apiKey: 'k', fetchImpl: st(429) }).translate(segs, { to: 'es' })).rejects.toMatchObject(
-      { kind: 'rate-limit' },
-    );
-    await expect(new OpenAITranslator({ apiKey: 'k', fetchImpl: st(500) }).translate(segs, { to: 'es' })).rejects.toMatchObject(
-      { kind: 'bad-request', message: 'OpenAI error 500 while translating.' },
-    );
+    await expect(
+      new OpenAITranslator({ apiKey: 'k', fetchImpl: st(429) }).translate(segs, { to: 'es' }),
+    ).rejects.toMatchObject({ kind: 'rate-limit' });
+    await expect(
+      new OpenAITranslator({ apiKey: 'k', fetchImpl: st(500) }).translate(segs, { to: 'es' }),
+    ).rejects.toMatchObject({ kind: 'bad-request', message: 'OpenAI error 500 while translating.' });
   });
 
   it('a failed request is a network error, or aborted when the signal fired', async () => {
     const boom = vi.fn(async () => {
       throw new TypeError('Failed to fetch');
     });
-    await expect(new OpenAITranslator({ apiKey: 'k', fetchImpl: boom }).translate(segs, { to: 'es' })).rejects.toMatchObject(
-      { kind: 'network' },
-    );
+    await expect(
+      new OpenAITranslator({ apiKey: 'k', fetchImpl: boom }).translate(segs, { to: 'es' }),
+    ).rejects.toMatchObject({ kind: 'network' });
     const ac = new AbortController();
     const abortingFetch = vi.fn(async () => {
       ac.abort();
@@ -270,7 +274,11 @@ describe('LocalTranslator characterisation', () => {
       onFile('t.json', 0.9);
       return tag(pair);
     });
-    await t.translate(segs, { from: 'en', to: 'it', onProgress: (p) => p.phase === 'download' && seen.push([p.fraction, p.message]) });
+    await t.translate(segs, {
+      from: 'en',
+      to: 'it',
+      onProgress: (p) => p.phase === 'download' && seen.push([p.fraction, p.message]),
+    });
     expect(seen).toEqual([
       [0, 'Loading translation model en-it (≈ 75 MB, cached after first use)…'],
       [null, 'Downloading translation model… '],
@@ -280,7 +288,10 @@ describe('LocalTranslator characterisation', () => {
   });
 
   it('caches each pair model until disposed, and forgets a pair that failed to load', async () => {
-    const factory = vi.fn().mockRejectedValueOnce('offline').mockImplementation(async ({ pair }) => tag(pair));
+    const factory = vi
+      .fn()
+      .mockRejectedValueOnce('offline')
+      .mockImplementation(async ({ pair }) => tag(pair));
     const t = new LocalTranslator(factory);
     await expect(t.translate(segs, { from: 'en', to: 'es' })).rejects.toThrow(
       'No on-device translation model for en → es could be loaded (offline). Try OpenAI mode, which supports every language.',

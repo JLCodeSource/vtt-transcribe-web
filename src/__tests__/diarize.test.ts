@@ -95,7 +95,11 @@ describe('Diarizer.run (fake models)', () => {
     const f = fake([[{ start: 1, end: 3, id: 1 }], [{ start: 2, end: 4, id: 1 }], [{ start: 0, end: 1, id: 2 }]]);
     const turns = await new Diarizer(f.factory).run(pcm(65));
     expect(f.models.speechSpans).toHaveBeenCalledTimes(3);
-    expect(vi.mocked(f.models.speechSpans).mock.calls.map((c) => c[0].length)).toEqual([30 * RATE, 30 * RATE, 5 * RATE]);
+    expect(vi.mocked(f.models.speechSpans).mock.calls.map((c) => c[0].length)).toEqual([
+      30 * RATE,
+      30 * RATE,
+      5 * RATE,
+    ]);
     expect(turns.map((t) => [t.start, t.end])).toEqual([
       [1, 3],
       [32, 34],
