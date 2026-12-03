@@ -1,5 +1,6 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
+import { settleCounter } from './settle';
 import { JobStore, type StoredJob } from '../lib/store';
 import { JobService } from '../lib/service';
 import { toSrt, toTxt } from '../lib/format';
@@ -185,8 +186,10 @@ describe('migration', () => {
 describe('JobService version operations', () => {
   const make = () => {
     const idb = new IDBFactory();
+    const { settled, onSettled } = settleCounter();
     const svc = new JobService({
       store: new JobStore(idb),
+      onSettled,
       defaultRetention: () => ({ mode: 'keep' }),
       keepAudio: () => false,
       run: async (item) =>
@@ -209,9 +212,8 @@ describe('JobService version operations', () => {
               detectedLang: 'en',
             },
     });
-    return svc;
+    return { svc, settled };
   };
-  const wait = () => new Promise((r) => setTimeout(r, 80));
   const opts = {
     engine: 'local',
     apiKey: '',
@@ -223,14 +225,14 @@ describe('JobService version operations', () => {
   } as const;
 
   it('two languages, re-cluster, merge: everything stays available and survives a reload; retention is per result', async () => {
-    const svc = make();
+    const { svc, settled } = make();
     svc.submit([new File(['x'], 'a.wav')], opts);
-    await wait();
+    await settled(1);
     const id = svc.stored[0].id;
     await svc.addLanguage(id, 'es', 'local', '');
-    await wait();
+    await settled(2);
     await svc.addLanguage(id, 'fr', 'local', '');
-    await wait();
+    await settled(3);
     await svc.recluster(id, 1);
     await svc.updateReview(id, svc.stored[0].diarizations[1].turns, { 0: 'Everyone' });
     const j = (await svc.getJob(id))!;
@@ -280,8 +282,10 @@ describe('adding a language to a migrated record with no stored source language'
     });
     db.close();
     const froms: string[] = [];
+    const { settled, onSettled } = settleCounter();
     const svc = new JobService({
       store: new JobStore(idb),
+      onSettled,
       defaultRetention: () => ({ mode: 'keep' }),
       keepAudio: () => false,
       run: async (item) => {
@@ -296,32 +300,31 @@ describe('adding a language to a migrated record with no stored source language'
     });
     await svc.migrate();
     await svc.refresh();
-    return { svc, froms };
+    return { svc, froms, settled };
   };
-  const wait = () => new Promise((r) => setTimeout(r, 80));
 
   it('on-device: asks for the source instead of guessing, queues nothing, then stores it once', async () => {
-    const { svc, froms } = await make();
+    const { svc, froms, settled } = await make();
     expect(svc.stored[0].sourceLang).toBe('');
     expect(await svc.addLanguage('o', 'fr', 'local', '')).toBe('needs-source');
-    await wait();
+    expect(svc.queue.items).toEqual([]); // nothing was queued, so there is nothing to wait for
     expect(froms).toEqual([]);
     expect(Object.keys(svc.stored[0].translations)).toEqual(['und']); // nothing was added or lost
     expect(await svc.addLanguage('o', 'fr', 'local', '', 'en')).toBe('queued');
-    await wait();
+    await settled(1);
     expect(froms).toEqual(['en']);
     expect(svc.stored[0].sourceLang).toBe('en');
     expect(svc.stored[0].translations.fr.texts).toEqual(['[en>fr]']);
     // remembered: no question the second time
     expect(await svc.addLanguage('o', 'de', 'local', '')).toBe('queued');
-    await wait();
+    await settled(2);
     expect(froms).toEqual(['en', 'en']);
   });
 
   it('OpenAI can translate without knowing the source', async () => {
-    const { svc, froms } = await make();
+    const { svc, froms, settled } = await make();
     expect(await svc.addLanguage('o', 'fr', 'openai', 'sk-x')).toBe('queued');
-    await wait();
+    await settled(1);
     expect(froms).toEqual(['auto']);
   });
 
