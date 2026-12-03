@@ -50,7 +50,8 @@ describe('Opus-MT translation models are pinned', () => {
 
 describe('an unpinned Opus-MT pair is refused', () => {
   it('opusMtId throws for a well-formed pair without a pinned revision', () => {
-    for (const pair of [...NOT_UPSTREAM, 'en-xx', 'fr-de']) expect(() => opusMtId(pair), pair).toThrow(/no pinned revision/i);
+    for (const pair of [...NOT_UPSTREAM, 'en-xx', 'fr-de'])
+      expect(() => opusMtId(pair), pair).toThrow(/no pinned revision/i);
   });
 
   it('opusMtId accepts every pinned pair', () => {

@@ -123,12 +123,12 @@ export const defaultPairFactory: PairFactory = async ({ pair, onFile }) => {
     progress_callback: loaderProgress(onFile, { initiate: false }),
   } as never);
   const run: PairTranslate = async (texts) => {
-    const res = (await (t as unknown as (x: string[], o: object) => Promise<Array<{ translation_text: string }>>)(
+    const res = await (t as unknown as (x: string[], o: object) => Promise<Array<{ translation_text: string }>>)(
       texts,
       {
         max_new_tokens: 256,
       },
-    )) as Array<{ translation_text: string }>;
+    );
     return res.map((r) => r.translation_text);
   };
   run.dispose = () => (t as unknown as { dispose(): Promise<void> }).dispose();
