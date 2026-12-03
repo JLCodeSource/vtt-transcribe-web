@@ -62,7 +62,7 @@ The host has no node: use containers. One command runs everything (npm ci, `chec
 
 `npm run check` is svelte-check; it must report 0 errors and 0 warnings. `npm run format` rewrites files with Prettier; commit
 pure formatting changes on their own. CI (`.github/workflows/ci.yml`) runs the same gates plus coverage on every PR that touches
-code. Coverage has no threshold yet. Run the Playwright e2e (`./scripts/e2e.sh`, see README) whenever you change UI behaviour;
+code. `npm run coverage` fails below the thresholds in `vite.config.ts`: global statements, branches, functions and lines a point or two under the current figures, plus 100% lines for each fully covered `src/lib` module. Raise them when coverage grows, never lower them. Run the Playwright e2e (`./scripts/e2e.sh`, see README) whenever you change UI behaviour;
 real-model projects run when you change models or pipelines. E2e is not part of CI.
 
 Run every check outside the Bash sandbox: it needs Docker.

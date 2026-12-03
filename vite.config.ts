@@ -50,6 +50,28 @@ export default defineConfig({
       include: ['src/**/*.{ts,svelte}'],
       exclude: ['src/__tests__/**'],
       reporter: ['text', 'html'],
+      // Regression gate (vtt-7eg): about 1-2 points under the measured coverage (53.77 / 48.51 / 49.02 / 61.7).
+      // Raise these as coverage grows; never lower them.
+      thresholds: {
+        statements: 52,
+        branches: 46,
+        functions: 47,
+        lines: 59,
+        // Modules that are fully covered by lines stay that way.
+        'src/lib/audio.ts': { lines: 100 },
+        'src/lib/diarize.ts': { lines: 100 },
+        'src/lib/format.ts': { lines: 100 },
+        'src/lib/languages.ts': { lines: 100 },
+        'src/lib/local.ts': { lines: 100 },
+        'src/lib/models.ts': { lines: 100 },
+        'src/lib/ort.ts': { lines: 100 },
+        'src/lib/progress.ts': { lines: 100 },
+        'src/lib/queue.ts': { lines: 100 },
+        'src/lib/service.ts': { lines: 100 },
+        'src/lib/translate.ts': { lines: 100 },
+        'src/lib/version.ts': { lines: 100 },
+        'src/lib/versions.ts': { lines: 100 },
+      },
     },
   },
 });
