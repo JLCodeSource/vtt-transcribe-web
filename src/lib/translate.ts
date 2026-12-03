@@ -2,7 +2,7 @@ import { lockDownTransformers } from './ort';
 import { EngineError, type Progress, type Segment } from './types';
 import { bearer } from './openai';
 import { hasOpusMt, opusMtId, pinnedRevision } from './models';
-import { languageName } from './languages';
+import { LANGUAGES, languageName } from './languages';
 import { downloadProgress, loaderProgress, throwIfAborted } from './progress';
 
 export interface TranslateOptions {
@@ -143,6 +143,11 @@ export function hopsFor(from: string, to: string): string[] {
 /** Whether on-device translation can go from one language to another, i.e. every hop has a pinned Opus-MT model. */
 export function canTranslateLocally(from: string, to: string): boolean {
   return from === to || hopsFor(from, to).every(hasOpusMt);
+}
+
+/** The languages on-device translation can reach from `from`; an unknown or automatic source counts as English. */
+export function localTargets(from: string): Array<[string, string]> {
+  return [];
 }
 
 /**

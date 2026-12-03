@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { LocalTranslator, OpenAITranslator, canTranslateLocally, parseBatch } from '../lib/translate';
+import { LocalTranslator, OpenAITranslator, canTranslateLocally, localTargets, parseBatch } from '../lib/translate';
 import { toSrt, toTxt, view } from '../lib/format';
 
 const segs = [
@@ -348,5 +348,26 @@ describe('canTranslateLocally', () => {
     expect(canTranslateLocally('en', 'ja')).toBe(false);
     expect(canTranslateLocally('fr', 'pt')).toBe(false); // second hop en-pt
     expect(canTranslateLocally('pt', 'fr')).toBe(false); // first hop pt-en
+  });
+});
+
+describe('localTargets', () => {
+  const codes = (from: string) => localTargets(from).map(([c]) => c);
+  it('lists only the languages an on-device model can reach, keeping the names', () => {
+    expect(codes('en')).toEqual(['en', 'es', 'fr', 'de', 'it', 'nl', 'zh', 'ar', 'hi', 'ru']);
+    expect(localTargets('en')[1]).toEqual(['es', 'Spanish']);
+  });
+  it('drops Portuguese and Japanese from English, and everything routed through Portuguese', () => {
+    expect(codes('en')).not.toContain('pt');
+    expect(codes('en')).not.toContain('ja');
+    expect(codes('pt')).toEqual(['pt']);
+  });
+  it('treats an unknown or automatic source as English, like the translator does', () => {
+    expect(codes('auto')).toEqual(codes('en'));
+    expect(codes('')).toEqual(codes('en'));
+  });
+  it('can reach Japanese-source and non-English-source languages via English', () => {
+    expect(codes('ja')).toContain('fr');
+    expect(codes('de')).not.toContain('ja');
   });
 });
