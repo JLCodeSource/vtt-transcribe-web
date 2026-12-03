@@ -48,6 +48,17 @@ describe('Opus-MT translation models are pinned', () => {
   });
 });
 
+describe('an unpinned Opus-MT pair is refused', () => {
+  it('opusMtId throws for a well-formed pair without a pinned revision', () => {
+    for (const pair of [...NOT_UPSTREAM, 'en-xx', 'fr-de']) expect(() => opusMtId(pair), pair).toThrow(/no pinned revision/i);
+  });
+
+  it('opusMtId accepts every pinned pair', () => {
+    for (const pair of offeredPairs().filter((p) => !NOT_UPSTREAM.includes(p)))
+      expect(opusMtId(pair)).toBe(`Xenova/opus-mt-${pair}`);
+  });
+});
+
 describe('the on-device pipeline requests the pinned revision', () => {
   afterEach(() => vi.resetModules());
   it('passes revision to transformers.js for Whisper', async () => {

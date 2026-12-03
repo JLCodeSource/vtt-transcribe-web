@@ -239,6 +239,19 @@ describe('translate defaultPairFactory (Opus-MT)', () => {
     expect(fakeEnv.allowLocalModels).toBe(false);
   });
 
+  it('requests the pinned revision of the pair model', async () => {
+    const { pipeline } = await load();
+    expect(pipeline.mock.calls[0][2]).toMatchObject({ revision: '28726206f80896b90035bd99cccd5cc1e151f916' });
+  });
+
+  it('refuses a well-formed pair with no pinned revision before loading anything', async () => {
+    const pipeline = vi.fn();
+    vi.doMock('@huggingface/transformers', () => ({ env: env(), pipeline }));
+    const { defaultPairFactory } = await import('../lib/translate');
+    await expect(defaultPairFactory({ pair: 'en-pt', onFile: () => {} })).rejects.toThrow(/no pinned revision/i);
+    expect(pipeline).not.toHaveBeenCalled();
+  });
+
   it('reports only progress events: unlike the other factories, initiate is not reported as 0', async () => {
     const { onFile } = await load();
     expect(onFile.mock.calls).toEqual([
