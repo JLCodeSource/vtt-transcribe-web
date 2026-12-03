@@ -84,6 +84,8 @@ describe('JobQueue', () => {
 
   it('a failing item does not stop the queue, and settles callbacks run before the next item starts', async () => {
     const order: string[] = [];
+    let allSettled!: () => void;
+    const finished = new Promise<void>((r) => (allSettled = r));
     const q = new JobQueue<string, string>(
       async (item) => {
         order.push(`run ${item.input}`);
@@ -94,12 +96,13 @@ describe('JobQueue', () => {
         onSettled: async (i) => {
           await tick();
           order.push(`settled ${i.input} ${i.status}`);
+          if (i.input === 'good') allSettled();
         },
       },
     );
     q.add('bad', 'bad');
     q.add('good', 'good');
-    await new Promise((r) => setTimeout(r, 20));
+    await finished;
     expect(order).toEqual(['run bad', 'settled bad failed', 'run good', 'settled good done']);
     expect(q.items[0].error).toBe('boom');
   });
@@ -119,17 +122,24 @@ describe('JobQueue', () => {
   it('retry puts a failed item back at the end of the line and runs it again', async () => {
     let fail = true;
     const ran: string[] = [];
-    const q = new JobQueue<string, string>(async (item) => {
-      ran.push(item.input);
-      if (item.input === 'a' && fail) throw new Error('boom');
-      return 'ok';
-    });
+    let settledRun!: () => void;
+    const q = new JobQueue<string, string>(
+      async (item) => {
+        ran.push(item.input);
+        if (item.input === 'a' && fail) throw new Error('boom');
+        return 'ok';
+      },
+      { onSettled: () => settledRun() },
+    );
+    const settledOnce = () => new Promise<void>((r) => (settledRun = r));
+    let next = settledOnce();
     const a = q.add('a', 'a');
-    await new Promise((r) => setTimeout(r, 10));
+    await next;
     expect(q.items[0].status).toBe('failed');
     fail = false;
+    next = settledOnce();
     q.retry(a.id);
-    await new Promise((r) => setTimeout(r, 10));
+    await next;
     expect(ran).toEqual(['a', 'a']);
     expect(q.items[0]).toMatchObject({ status: 'done', error: undefined });
   });
