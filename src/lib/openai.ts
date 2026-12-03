@@ -1,5 +1,6 @@
 import { EngineError, type Engine, type Segment, type TranscribeOptions } from './types';
 import { chunkPcm, decodeToMono16k, encodeWav } from './audio';
+import { throwIfAborted } from './progress';
 
 /** The only place the API key becomes a header: it is sent to OpenAI and nowhere else. */
 export const bearer = (apiKey: string): string => `Bearer ${apiKey.trim()}`;
@@ -58,7 +59,7 @@ export class OpenAIEngine implements Engine {
     const chunks = chunkPcm(await decode(audio), chunkSeconds);
     const out: Segment[] = [];
     for (let i = 0; i < chunks.length; i++) {
-      if (options.signal?.aborted) throw new EngineError('Cancelled.', 'aborted');
+      throwIfAborted(options.signal);
       options.onProgress?.({
         phase: 'transcribe',
         fraction: i / chunks.length,
@@ -90,7 +91,7 @@ export class OpenAIEngine implements Engine {
         signal: options.signal,
       });
     } catch (e) {
-      if (options.signal?.aborted) throw new EngineError('Cancelled.', 'aborted');
+      throwIfAborted(options.signal);
       // OpenAI omits CORS headers on some error responses (e.g. 401), which browsers report as
       // an opaque network failure. A wrong/expired key is the most common cause.
       throw new EngineError('Could not reach OpenAI. Check your connection and that the API key is valid.', 'network');
