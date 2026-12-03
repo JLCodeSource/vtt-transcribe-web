@@ -120,12 +120,31 @@ describe('Diarizer.run (fake models)', () => {
     expect(turns[0]).not.toHaveProperty('id');
   });
 
-  it('does not join speech across a window boundary (pinned: one utterance becomes two turns)', async () => {
+  it('joins one utterance that crosses a window boundary into a single turn', async () => {
     const f = fake([[{ start: 29, end: 30, id: 1 }], [{ start: 0, end: 1, id: 1 }]]);
     const turns = await new Diarizer(f.factory).run(pcm(40));
+    expect(turns.map((t) => [t.start, t.end])).toEqual([[29, 31]]);
+  });
+
+  it('keeps two short halves across a boundary that together reach 0.6 s', async () => {
+    const f = fake([[{ start: 29.75, end: 30, id: 1 }], [{ start: 0, end: 0.5, id: 1 }]]);
+    const turns = await new Diarizer(f.factory).run(pcm(40));
+    expect(turns.map((t) => [t.start, t.end])).toEqual([[29.75, 30.5]]);
+  });
+
+  it('does not join across a boundary when the speaker class differs or the gap is wide', async () => {
+    const f = fake([
+      [{ start: 28, end: 30, id: 1 }],
+      [
+        { start: 0, end: 1.5, id: 2 },
+        { start: 2, end: 4, id: 1 },
+      ],
+    ]);
+    const turns = await new Diarizer(f.factory).run(pcm(40));
     expect(turns.map((t) => [t.start, t.end])).toEqual([
-      [29, 30],
-      [30, 31],
+      [28, 30],
+      [30, 31.5],
+      [32, 34],
     ]);
   });
 
