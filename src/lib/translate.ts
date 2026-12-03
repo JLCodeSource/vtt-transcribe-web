@@ -147,7 +147,8 @@ export function canTranslateLocally(from: string, to: string): boolean {
 
 /** The languages on-device translation can reach from `from`; an unknown or automatic source counts as English. */
 export function localTargets(from: string): Array<[string, string]> {
-  return [];
+  const source = !from || from === 'auto' ? 'en' : from;
+  return LANGUAGES.filter(([to]) => canTranslateLocally(source, to));
 }
 
 /**

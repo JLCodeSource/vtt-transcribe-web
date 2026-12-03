@@ -1,6 +1,7 @@
 <script lang="ts">
   import { EXPORTERS, clockTime, type ExportFormat } from '../lib/format';
   import { LANGUAGES, languageName } from '../lib/languages';
+  import { localTargets } from '../lib/translate';
   import { activeVersion, langLabel, render } from '../lib/versions';
   import type { StoredJob } from '../lib/store';
 
@@ -67,6 +68,13 @@
   let source = $state('');
   let needSource = $state(false);
   const askSource = $derived(needSource || (!job.sourceLang && newEngine === 'local'));
+  // On this device only languages with a published translation model are offered; OpenAI translates into any.
+  const targetChoices = $derived(
+    (newEngine === 'local' ? localTargets(job.sourceLang || source) : LANGUAGES).filter(([c]) => c !== job.sourceLang),
+  );
+  $effect(() => {
+    if (newLang && !targetChoices.some(([c]) => c === newLang)) newLang = '';
+  });
   async function startTranslate() {
     if (!newLang) return;
     if (exists && !confirmReplace) {
@@ -141,7 +149,7 @@
         Translate into
         <select aria-label="Translate into" bind:value={newLang} onchange={() => (confirmReplace = false)}>
           <option value="">Choose…</option>
-          {#each LANGUAGES.filter(([c]) => c !== job.sourceLang) as [c, n] (c)}
+          {#each targetChoices as [c, n] (c)}
             <option value={c}>{n}{job.translations[c] ? ' (already have)' : ''}</option>
           {/each}
         </select>
