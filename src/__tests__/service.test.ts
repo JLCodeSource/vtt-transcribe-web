@@ -1,6 +1,6 @@
 import { IDBFactory } from 'fake-indexeddb';
-import { describe, expect, it } from 'vitest';
-import { JobService } from '../lib/service';
+import { describe, expect, it, vi } from 'vitest';
+import { JobService, type ServiceDeps } from '../lib/service';
 import { JobStore } from '../lib/store';
 import { DAY_MS } from '../lib/retention';
 import type { JobOptions, Outcome } from '../lib/pipeline';
@@ -172,5 +172,383 @@ describe('JobService', () => {
     await svc.deleteAll();
     expect(svc.jobs).toEqual([]);
     expect(svc.storageError).toBe('');
+  });
+});
+
+describe('JobService characterisation', () => {
+  type Run = ServiceDeps['run'];
+  const process = (segments: Extract<Outcome, { kind: 'process' }>['segments'], extra = {}) =>
+    ({ kind: 'process', segments, turns: null, ranOn: 'test', detectedLang: '', ...extra }) as Outcome;
+  const turns = [
+    { start: 0, end: 1, embedding: Float32Array.from([1, 0]), speaker: 0 },
+    { start: 1, end: 2, embedding: Float32Array.from([0, 1]), speaker: 1 },
+  ];
+
+  function build(run: Run, o: { keepAudio?: boolean } = {}) {
+    const clock = { t: Date.UTC(2026, 0, 1) };
+    const store = new JobStore(new IDBFactory());
+    const settled: string[] = [];
+    let n = 0;
+    const svc = new JobService({
+      store,
+      run,
+      now: () => clock.t,
+      defaultRetention: () => ({ mode: 'days', days: 7 }),
+      keepAudio: () => !!o.keepAudio,
+      onSettled: (i) => settled.push(`${i.name}:${i.status}`),
+      newId: () => `job${++n}`,
+    });
+    return { svc, store, clock, settled };
+  }
+  /** Wait until nothing is waiting, running or being saved. */
+  const idle = (svc: JobService) =>
+    vi.waitFor(
+      () => expect(svc.queue.items.filter((i) => i.status !== 'failed' && i.status !== 'cancelled')).toEqual([]),
+      {
+        timeout: 5000,
+      },
+    );
+  const ok =
+    (text = 'hi', extra = {}): Run =>
+    async () =>
+      process([{ start: 0, end: 1, text }], extra);
+
+  it('notifies listeners on queue changes and refresh until unsubscribed', async () => {
+    const { svc } = build(ok());
+    const fn = vi.fn();
+    const off = svc.onChange(fn);
+    await svc.refresh();
+    expect(fn).toHaveBeenCalledTimes(1);
+    off();
+    await svc.refresh();
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  it('migrate: success is silent, a failure becomes the storage error', async () => {
+    const { svc, store } = build(ok());
+    await svc.migrate();
+    expect(svc.storageError).toBe('');
+    vi.spyOn(store, 'migrateAll').mockRejectedValue(new Error('blocked'));
+    await svc.migrate();
+    expect(svc.storageError).toBe('blocked');
+  });
+
+  it('a failing list is reported, unless unsaved results already explain the problem', async () => {
+    const { svc, store } = build(ok());
+    vi.spyOn(store, 'list').mockRejectedValue(new Error('list failed'));
+    await svc.refresh();
+    expect(svc.storageError).toBe('list failed');
+    svc.dismissStorageError();
+    vi.spyOn(store, 'put').mockRejectedValue(new Error('quota'));
+    svc.submit([file('a.wav')], opts);
+    await idle(svc);
+    expect(svc.storageError).toMatch(/^quota This result is kept only/);
+  });
+
+  it('lists unsaved and stored results newest first, the stored copy winning on the same id', async () => {
+    const { svc, store, clock } = build(ok());
+    svc.submit([file('a.wav')], opts);
+    await idle(svc);
+    const put = vi.spyOn(store, 'put').mockRejectedValueOnce(new Error('quota'));
+    clock.t += 1000;
+    svc.submit([file('b.wav')], opts);
+    await idle(svc);
+    expect(svc.jobs.map((j) => [j.name, svc.isUnsaved(j.id)])).toEqual([
+      ['b.wav', true],
+      ['a.wav', false],
+    ]);
+    put.mockRestore();
+    await svc.markDownloaded('job2'); // saving it again succeeds and moves it to the store
+    expect(svc.isUnsaved('job2')).toBe(false);
+    expect(svc.jobs.map((j) => j.name)).toEqual(['b.wav', 'a.wav']);
+  });
+
+  it('getJob reports a read failure and returns undefined', async () => {
+    const { svc, store } = build(ok());
+    vi.spyOn(store, 'get').mockRejectedValue(new Error('read failed'));
+    expect(await svc.getJob('x')).toBeUndefined();
+    expect(svc.storageError).toBe('read failed');
+  });
+
+  it('keeps the transcript when the audio cannot be stored', async () => {
+    const { svc, store } = build(ok(), { keepAudio: true });
+    vi.spyOn(store, 'putAudio').mockRejectedValue(new Error('too big'));
+    svc.submit([file('a.wav')], opts);
+    await idle(svc);
+    expect(svc.stored[0].hasAudio).toBe(false);
+    expect(svc.storageError).toBe('Saved the transcript, but not the audio: too big');
+  });
+
+  it('does not try to store audio when the transcript itself could not be saved', async () => {
+    const { svc, store } = build(ok(), { keepAudio: true });
+    vi.spyOn(store, 'put').mockRejectedValue(new Error('quota'));
+    const putAudio = vi.spyOn(store, 'putAudio');
+    svc.submit([file('a.wav')], opts);
+    await idle(svc);
+    expect(putAudio).not.toHaveBeenCalled();
+  });
+
+  it('records the detected language for auto, empty when nothing was detected, and strips per-segment extras', async () => {
+    const { svc } = build(async (item) =>
+      process([{ start: 0, end: 1, text: 'hola', speaker: 'A', translation: 'hi' }], {
+        detectedLang: item.name === 'a.wav' ? 'es' : '',
+      }),
+    );
+    svc.submit([file('a.wav'), file('b.wav')], { ...opts, language: 'auto' });
+    await idle(svc);
+    const byName = Object.fromEntries(svc.stored.map((j) => [j.name, j]));
+    expect(byName['a.wav'].sourceLang).toBe('es');
+    expect(byName['b.wav'].sourceLang).toBe('');
+    expect(byName['a.wav'].segments).toEqual([{ start: 0, end: 1, text: 'hola' }]);
+    expect(byName['a.wav'].translations).toEqual({}); // translated segments without a target are not kept
+  });
+
+  it('stores a translation only when there is a target, falling back to the original for untranslated lines', async () => {
+    const { svc } = build(async () =>
+      process([
+        { start: 0, end: 1, text: 'a', translation: 'A' },
+        { start: 1, end: 2, text: 'b' },
+      ]),
+    );
+    svc.submit([file('a.wav')], { ...opts, target: 'fr' });
+    await idle(svc);
+    expect(svc.stored[0].translations.fr.texts).toEqual(['A', 'b']);
+  });
+
+  it('a failed run is reported to onSettled and stays in the queue, with nothing stored', async () => {
+    const { svc, settled } = build(async () => {
+      throw new Error('boom');
+    });
+    svc.submit([file('a.wav')], opts);
+    await vi.waitFor(() => expect(settled).toEqual(['a.wav:failed']));
+    expect(svc.queue.items.map((i) => i.status)).toEqual(['failed']);
+    expect(svc.stored).toEqual([]);
+  });
+
+  it('a translation finishing after its result was deleted saves nothing', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const { svc } = build(async (item) => {
+      if (item.input.kind === 'translate') {
+        await gate;
+        return { kind: 'translate', segments: [{ start: 0, end: 1, text: 'hi', translation: 'salut' }] };
+      }
+      return process([{ start: 0, end: 1, text: 'hi' }]);
+    });
+    svc.submit([file('a.wav')], opts);
+    await idle(svc);
+    expect(await svc.addLanguage('job1', 'fr', 'openai', 'k')).toBe('queued');
+    await svc.delete('job1');
+    release();
+    await idle(svc);
+    expect(await svc.getJob('job1')).toBeUndefined();
+  });
+
+  describe('speaker review', () => {
+    const diarized: Run = async (item) =>
+      item.input.kind === 'translate'
+        ? { kind: 'translate', segments: [{ start: 0, end: 1, text: 'hi', translation: 'hallo' }] }
+        : { ...process([{ start: 0, end: 1, text: 'hi' }], { detectedLang: 'en' }), turns };
+
+    it('skipping the review hides speaker labels but keeps the versions', async () => {
+      const { svc } = build(diarized);
+      svc.submit([file('a.wav')], { ...opts, diarize: true });
+      await idle(svc);
+      await svc.finishReview('job1', null, {});
+      const j = svc.stored[0];
+      expect(j.awaitingReview).toBe(false);
+      expect(j.activeDiarization).toBeNull();
+      expect(j.diarizations).toHaveLength(1);
+    });
+
+    it('a review for a missing result does nothing', async () => {
+      const { svc, store } = build(diarized);
+      const put = vi.spyOn(store, 'put');
+      await svc.finishReview('nope', null, {});
+      expect(put).not.toHaveBeenCalled();
+    });
+
+    it('after a reload the deferred translation is rebuilt from the stored request and the given key', async () => {
+      const a = build(diarized);
+      a.svc.submit([file('a.wav')], { ...opts, language: 'auto', diarize: true, target: 'de', reviewFirst: true });
+      await idle(a.svc);
+      expect(a.svc.stored[0].translate).toEqual({ engine: 'local', target: 'de', from: 'en' });
+      const seen: Array<{ kind: string; options: unknown; from?: string }> = [];
+      const b = new JobService({
+        store: a.store,
+        run: async (item, ctx) => {
+          seen.push(item.input as never);
+          return diarized(item, ctx);
+        },
+        defaultRetention: () => ({ mode: 'keep' }),
+        keepAudio: () => false,
+      });
+      await b.finishReview('job1', null, {}, 'sk-later');
+      await idle(b);
+      expect(seen[0]).toMatchObject({
+        kind: 'translate',
+        from: 'en',
+        options: { engine: 'local', apiKey: 'sk-later', model: 'base', language: 'en', target: 'de', diarize: false },
+      });
+      expect(b.stored[0].translations.de.texts).toEqual(['hallo']);
+    });
+  });
+
+  describe('editing stored results', () => {
+    async function withVersions() {
+      const b = build(async () => ({ ...process([{ start: 0, end: 2, text: 'hi' }]), turns }));
+      b.svc.submit([file('a.wav')], { ...opts, diarize: true });
+      await idle(b.svc);
+      return b;
+    }
+
+    it('edit saves what the function returns and reports whether anything changed', async () => {
+      const { svc } = await withVersions();
+      expect(await svc.edit('job1', () => null)).toBe(false);
+      expect(await svc.edit('missing', (j) => j)).toBe(false);
+      expect(await svc.edit('job1', (j) => ({ ...j, name: 'renamed' }))).toBe(true);
+      expect(svc.stored[0].name).toBe('renamed');
+    });
+
+    it('version wrappers: recluster adds, rename, set active and delete apply to the stored result', async () => {
+      const { svc } = await withVersions();
+      expect(await svc.recluster('job1', 1)).toBe(true);
+      expect(svc.stored[0].diarizations.map((v) => v.name)).toEqual([
+        'Speakers (version 1)',
+        '1 speaker (re-clustered)',
+      ]);
+      const [v1, v2] = svc.stored[0].diarizations.map((v) => v.id);
+      expect(svc.stored[0].activeDiarization).toBe(v2);
+      await svc.renameVersion('job1', v1, ' Mine ');
+      await svc.setActiveVersion('job1', v1);
+      expect(svc.stored[0].diarizations[0].name).toBe('Mine');
+      expect(svc.stored[0].activeDiarization).toBe(v1);
+      await svc.updateReview('job1', turns.slice(0, 1), { 0: 'Ada' });
+      expect(svc.stored[0].diarizations[0].names).toEqual({ 0: 'Ada' });
+      expect(svc.stored[0].diarizations[0].turns).toHaveLength(1);
+      await svc.deleteVersion('job1', v1);
+      expect(svc.stored[0].diarizations.map((v) => v.id)).toEqual([v2]);
+      expect(svc.stored[0].activeDiarization).toBe(v2);
+    });
+
+    it('setRetention and markDownloaded ignore missing results; the first download time is kept', async () => {
+      const { svc, store, clock } = await withVersions();
+      const put = vi.spyOn(store, 'put');
+      await svc.setRetention('missing', { mode: 'keep' });
+      await svc.markDownloaded('missing');
+      expect(put).not.toHaveBeenCalled();
+      const first = clock.t;
+      await svc.markDownloaded('job1');
+      clock.t += 1000;
+      await svc.markDownloaded('job1');
+      expect(svc.stored[0].downloadedAt).toBe(first);
+    });
+  });
+
+  describe('addLanguage', () => {
+    async function stored(lang: string) {
+      const queued: Array<{ id: string; input: unknown }> = [];
+      const b = build(async (item) => {
+        queued.push({ id: item.id, input: item.input });
+        return item.input.kind === 'translate'
+          ? { kind: 'translate', segments: [{ start: 0, end: 1, text: 'hi', translation: 'ciao' }] }
+          : process([{ start: 0, end: 1, text: 'hi' }]);
+      });
+      b.svc.submit([file('a.wav')], { ...opts, language: lang });
+      await idle(b.svc);
+      queued.length = 0;
+      return { ...b, queued };
+    }
+
+    it('is missing for an unknown result', async () => {
+      const { svc } = await stored('en');
+      expect(await svc.addLanguage('nope', 'it', 'local', '')).toBe('missing');
+    });
+
+    it('on-device without a known source asks for one and queues nothing', async () => {
+      const { svc, queued } = await stored('auto');
+      expect(await svc.addLanguage('job1', 'it', 'local', '')).toBe('needs-source');
+      await idle(svc);
+      expect(queued).toEqual([]);
+    });
+
+    it('a supplied source is stored on the result once, then used', async () => {
+      const { svc, queued, clock } = await stored('auto');
+      expect(await svc.addLanguage('job1', 'it', 'local', '', 'en')).toBe('queued');
+      await idle(svc);
+      expect(svc.stored[0].sourceLang).toBe('en');
+      expect(svc.stored[0].translations.it.texts).toEqual(['ciao']);
+      expect(queued[0].id).toBe(`job1:t:it:${clock.t}`);
+      expect(queued[0].input).toMatchObject({
+        kind: 'translate',
+        from: 'en',
+        options: { language: 'en', target: 'it' },
+      });
+    });
+
+    it('OpenAI translates without a known source, sending auto', async () => {
+      const { svc, queued } = await stored('auto');
+      expect(await svc.addLanguage('job1', 'it', 'openai', 'sk')).toBe('queued');
+      await idle(svc);
+      expect(queued[0].input).toMatchObject({ from: 'auto', options: { engine: 'openai', apiKey: 'sk' } });
+    });
+  });
+
+  describe('audio and deletion', () => {
+    it('audioFor returns undefined when the stored copy cannot be read', async () => {
+      const { svc, store } = build(ok());
+      vi.spyOn(store, 'getAudio').mockRejectedValue(new Error('gone'));
+      expect(await svc.audioFor('x')).toBeUndefined();
+    });
+
+    it('delete forgets the result, its file and options, even when the store fails', async () => {
+      const { svc, store } = build(ok());
+      svc.submit([file('a.wav')], opts);
+      await idle(svc);
+      vi.spyOn(store, 'remove').mockRejectedValueOnce(new Error('locked'));
+      await svc.delete('job1');
+      expect(svc.storageError).toBe('locked');
+      expect(svc.files.has('job1')).toBe(false);
+      await svc.delete('job1');
+      expect(svc.jobs).toEqual([]);
+    });
+
+    it('delete removes an unsaved result from memory', async () => {
+      const { svc, store } = build(ok());
+      vi.spyOn(store, 'put').mockRejectedValue(new Error('quota'));
+      svc.submit([file('a.wav')], opts);
+      await idle(svc);
+      expect(svc.jobs).toHaveLength(1);
+      await svc.delete('job1');
+      expect(svc.jobs).toEqual([]);
+    });
+
+    it('dismissStorageError clears the message and notifies', async () => {
+      const { svc } = build(ok());
+      svc.storageError = 'x';
+      const fn = vi.fn();
+      svc.onChange(fn);
+      svc.dismissStorageError();
+      expect(svc.storageError).toBe('');
+      expect(fn).toHaveBeenCalled();
+    });
+
+    it('deleteAll drops waiting items, but the cancelled running item stays listed (pinned)', async () => {
+      const signals: AbortSignal[] = [];
+      const { svc } = build(
+        (_item, ctx) =>
+          new Promise((_, reject) => {
+            signals.push(ctx.signal);
+            ctx.signal.addEventListener('abort', () => reject(new Error('Cancelled.')));
+          }),
+      );
+      svc.submit([file('a.wav'), file('b.wav')], opts);
+      await vi.waitFor(() => expect(signals).toHaveLength(1));
+      await svc.deleteAll();
+      expect(signals[0].aborted).toBe(true);
+      expect(svc.files.size).toBe(0);
+      await vi.waitFor(() => expect(svc.queue.items.map((i) => [i.name, i.status])).toEqual([['a.wav', 'cancelled']]));
+      expect(signals).toHaveLength(1); // b.wav never ran
+    });
   });
 });
