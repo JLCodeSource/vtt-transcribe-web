@@ -36,13 +36,30 @@ describe('OpenAIEngine', () => {
 
   it('chunks big files and offsets timestamps', async () => {
     const f = vi.fn().mockImplementation(async () => ok({ segments: [{ start: 1, end: 2, text: 'a' }] }));
-    const decode = vi.fn().mockResolvedValue(new Float32Array(16000 * 1300)); // 3 chunks of ≤600 s
-    const big = new Blob([new Uint8Array(MAX_DIRECT_BYTES + 1)]);
+    const decode = vi.fn().mockResolvedValue(new Float32Array(16000 * 5)); // 3 chunks of ≤2 s: 2 + 2 + 1
+    const big = new Blob([new Uint8Array(11)]); // over the injected 10-byte direct limit
     const prog = vi.fn();
-    const out = await new OpenAIEngine({ apiKey: FAKE, fetchImpl: f, decode }).transcribe(big, { onProgress: prog });
+    const out = await new OpenAIEngine({
+      apiKey: FAKE,
+      fetchImpl: f,
+      decode,
+      maxDirectBytes: 10,
+      chunkSeconds: 2,
+    }).transcribe(big, { onProgress: prog });
     expect(f).toHaveBeenCalledTimes(3);
-    expect(out.map((s) => s.start)).toEqual([1, 601, 1201]);
+    expect(out.map((s) => s.start)).toEqual([1, 3, 5]);
     expect(prog).toHaveBeenCalled();
+  });
+
+  it('decodes and chunks only above the default 24 MB direct-upload limit', async () => {
+    const f = vi.fn().mockImplementation(async () => ok({ segments: [{ start: 1, end: 2, text: 'a' }] }));
+    const decode = vi.fn().mockResolvedValue(new Float32Array(16000)); // 1 s: a single chunk
+    const engine = new OpenAIEngine({ apiKey: FAKE, fetchImpl: f, decode });
+    const sized = (size: number) => Object.defineProperty(new Blob(['x']), 'size', { value: size }); // no 24 MB buffers
+    await engine.transcribe(sized(MAX_DIRECT_BYTES));
+    expect(decode).not.toHaveBeenCalled();
+    await engine.transcribe(sized(MAX_DIRECT_BYTES + 1));
+    expect(decode).toHaveBeenCalledTimes(1);
   });
 
   it.each([
