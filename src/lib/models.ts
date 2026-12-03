@@ -34,6 +34,11 @@ export function pinnedRevision(id: string): string | undefined {
   return REVISIONS[id];
 }
 
+/** Whether a pair like 'en-fr' has a pinned Opus-MT model, i.e. one that exists upstream and may be loaded. */
+export function hasOpusMt(pair: string): boolean {
+  return `Xenova/opus-mt-${pair}` in REVISIONS;
+}
+
 /** Opus-MT model id for a pair like 'en-fr'. The pair is validated so no other path can be built from it, and
  * it must have a pinned revision, so an unpinned model is never loaded. */
 export function opusMtId(pair: string): string {
