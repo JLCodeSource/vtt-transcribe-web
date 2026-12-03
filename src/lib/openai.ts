@@ -23,12 +23,11 @@ export interface OpenAIOptions {
   chunkSeconds?: number;
 }
 
+type OpenAILimits = Pick<OpenAIOptions, 'maxDirectBytes' | 'chunkSeconds'>;
+
 /** Test seam: e2e lowers the limits so a tiny file exercises the real decode/chunk path. */
-function limitsOverride(): { maxDirectBytes?: number; chunkSeconds?: number } {
-  return (
-    (globalThis as { __VTT_OPENAI_LIMITS__?: { maxDirectBytes?: number; chunkSeconds?: number } })
-      .__VTT_OPENAI_LIMITS__ ?? {}
-  );
+function limitsOverride(): OpenAILimits {
+  return (globalThis as { __VTT_OPENAI_LIMITS__?: OpenAILimits }).__VTT_OPENAI_LIMITS__ ?? {};
 }
 
 interface VerboseJson {
