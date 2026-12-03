@@ -1,6 +1,7 @@
 import { lockDownTransformers } from './ort';
 import { pinnedRevision } from './models';
 import { EngineError, type Progress } from './types';
+import { downloadProgress, loaderProgress, throwIfAborted } from './progress';
 import { chunkPcm } from './audio';
 import { clusterEmbeddings, normalise, type Turn } from './speakers';
 
@@ -42,10 +43,7 @@ export type ModelsFactory = (req: ModelRequest) => Promise<DiarizeModels>;
 export const defaultModelsFactory: ModelsFactory = async ({ onFile }) => {
   const tf = await import('@huggingface/transformers');
   lockDownTransformers(tf.env);
-  const progress_callback = (e: { status: string; file?: string; progress?: number }) => {
-    if (e.status === 'progress' && e.file) onFile(e.file, (e.progress ?? 0) / 100);
-    else if (e.status === 'initiate' && e.file) onFile(e.file, 0);
-  };
+  const progress_callback = loaderProgress(onFile);
   const seg = { revision: pinnedRevision(SEGMENTATION_MODEL) };
   const emb = { revision: pinnedRevision(EMBEDDING_MODEL) };
   const [segProc, segModel, embProc, embModel] = await Promise.all([
@@ -115,7 +113,7 @@ export class Diarizer {
     const spans: RawSpan[] = [];
     const windows = chunkPcm(pcm, WINDOW_SECONDS);
     for (let i = 0; i < windows.length; i++) {
-      if (signal?.aborted) throw new EngineError('Cancelled.', 'aborted');
+      throwIfAborted(signal);
       onProgress?.({
         phase: 'transcribe',
         fraction: (i / windows.length) * 0.5,
@@ -131,7 +129,7 @@ export class Diarizer {
     // 2. a voice fingerprint per stretch
     const embs: Float32Array[] = [];
     for (let i = 0; i < stretches.length; i++) {
-      if (signal?.aborted) throw new EngineError('Cancelled.', 'aborted');
+      throwIfAborted(signal);
       onProgress?.({
         phase: 'transcribe',
         fraction: 0.5 + (i / stretches.length) * 0.45,
@@ -174,21 +172,9 @@ export class Diarizer {
 
   private load(onProgress?: (p: Progress) => void): Promise<DiarizeModels> {
     if (this.models) return this.models;
-    const files = new Map<string, number>();
     const factory = this.factory ?? globalFactoryOverride() ?? defaultModelsFactory;
     onProgress?.({ phase: 'download', fraction: 0, message: `Loading speaker models (${DIARIZE_DOWNLOAD})…` });
-    this.models = factory({
-      onFile: (file, frac) => {
-        if (frac != null) files.set(file, frac);
-        const v = [...files.values()];
-        const avg = v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
-        onProgress?.({
-          phase: 'download',
-          fraction: avg,
-          message: `Downloading speaker models… ${avg == null ? '' : Math.round(avg * 100) + '%'}`,
-        });
-      },
-    }).catch((e: unknown) => {
+    this.models = factory({ onFile: downloadProgress('speaker models', onProgress) }).catch((e: unknown) => {
       this.models = undefined;
       throw new EngineError(
         `Could not load the speaker models: ${e instanceof Error ? e.message : String(e)}`,

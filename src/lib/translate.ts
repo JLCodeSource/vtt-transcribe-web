@@ -3,6 +3,7 @@ import { EngineError, type Progress, type Segment } from './types';
 import { bearer } from './openai';
 import { opusMtId } from './models';
 import { languageName } from './languages';
+import { downloadProgress, loaderProgress, throwIfAborted } from './progress';
 
 export interface TranslateOptions {
   /** language the audio was spoken in (ISO-639-1), when known */
@@ -50,7 +51,7 @@ export class OpenAITranslator implements Translator {
     if (!this.cfg.apiKey.trim()) throw new EngineError('Enter your OpenAI API key first.', 'auth');
     const out: string[] = new Array(segments.length).fill('');
     for (let i = 0; i < segments.length; i += BATCH_SIZE) {
-      if (o.signal?.aborted) throw new EngineError('Cancelled.', 'aborted');
+      throwIfAborted(o.signal);
       o.onProgress?.({
         phase: 'transcribe',
         fraction: i / segments.length,
@@ -91,7 +92,7 @@ export class OpenAITranslator implements Translator {
         }),
       });
     } catch {
-      if (o.signal?.aborted) throw new EngineError('Cancelled.', 'aborted');
+      throwIfAborted(o.signal);
       throw new EngineError('Could not reach OpenAI. Check your connection and that the API key is valid.', 'network');
     }
     if (res.status === 401) throw new EngineError('OpenAI rejected the API key (401).', 'auth');
@@ -117,9 +118,7 @@ export const defaultPairFactory: PairFactory = async ({ pair, onFile }) => {
   lockDownTransformers(tf.env);
   const t = await tf.pipeline('translation', opusMtId(pair), {
     dtype: 'q8',
-    progress_callback: (e: { status: string; file?: string; progress?: number }) => {
-      if (e.status === 'progress' && e.file) onFile(e.file, (e.progress ?? 0) / 100);
-    },
+    progress_callback: loaderProgress(onFile, { initiate: false }),
   } as never);
   const run: PairTranslate = async (texts) => {
     const res = (await (t as unknown as (x: string[], o: object) => Promise<Array<{ translation_text: string }>>)(
@@ -151,7 +150,7 @@ export class LocalTranslator implements Translator {
       const run = await this.pair(hops[h], o);
       const out: string[] = [];
       for (let i = 0; i < texts.length; i += 8) {
-        if (o.signal?.aborted) throw new EngineError('Cancelled.', 'aborted');
+        throwIfAborted(o.signal);
         o.onProgress?.({
           phase: 'transcribe',
           fraction: (h + i / texts.length) / hops.length,
@@ -181,7 +180,6 @@ export class LocalTranslator implements Translator {
   private pair(pair: string, o: TranslateOptions): Promise<PairTranslate> {
     let p = this.cache.get(pair);
     if (!p) {
-      const files = new Map<string, number>();
       o.onProgress?.({
         phase: 'download',
         fraction: 0,
@@ -189,16 +187,7 @@ export class LocalTranslator implements Translator {
       });
       p = this.factory({
         pair,
-        onFile: (f, frac) => {
-          if (frac != null) files.set(f, frac);
-          const v = [...files.values()];
-          const avg = v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
-          o.onProgress?.({
-            phase: 'download',
-            fraction: avg,
-            message: `Downloading translation model… ${avg == null ? '' : Math.round(avg * 100) + '%'}`,
-          });
-        },
+        onFile: downloadProgress('translation model', o.onProgress),
       }).catch((e: unknown) => {
         this.cache.delete(pair);
         throw new EngineError(

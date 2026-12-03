@@ -2,6 +2,7 @@ import { lockDownTransformers } from './ort';
 import { pinnedRevision } from './models';
 import { EngineError, type Engine, type Segment, type TranscribeOptions } from './types';
 import { chunkPcm, decodeToMono16k } from './audio';
+import { downloadProgress, loaderProgress, throwIfAborted } from './progress';
 
 export interface LocalModel {
   id: string;
@@ -87,10 +88,7 @@ export const defaultFactory: PipelineFactory = async ({ hfId, device, onFile }) 
     device,
     revision: pinnedRevision(hfId),
     dtype: dtype as never,
-    progress_callback: (e: { status: string; file?: string; progress?: number }) => {
-      if (e.status === 'progress' && e.file) onFile(e.file, (e.progress ?? 0) / 100);
-      else if (e.status === 'initiate' && e.file) onFile(e.file, 0);
-    },
+    progress_callback: loaderProgress(onFile),
   });
   const pipe = asr as unknown as AsrPipeline & WhisperInternals;
   pipe.detectLanguage = (audio) => detectWhisperLanguage(pipe, audio);
@@ -165,7 +163,7 @@ export class LocalEngine implements Engine {
     const windows = chunkPcm(pcm, WINDOW_SECONDS);
     const out: Segment[] = [];
     for (let i = 0; i < windows.length; i++) {
-      if (options.signal?.aborted) throw new EngineError('Cancelled.', 'aborted');
+      throwIfAborted(options.signal);
       options.onProgress?.({
         phase: 'transcribe',
         fraction: i / windows.length,
@@ -208,7 +206,6 @@ export class LocalEngine implements Engine {
     if (this.asr && this.loadedKey === key) return this.asr;
     this.device = device;
     this.loadedKey = key;
-    const files = new Map<string, number>();
     const factory = this.cfg.factory ?? globalFactoryOverride() ?? defaultFactory;
     options.onProgress?.({
       phase: 'download',
@@ -218,16 +215,7 @@ export class LocalEngine implements Engine {
     this.asr = factory({
       hfId: model.hfId,
       device,
-      onFile: (file, frac) => {
-        if (frac != null) files.set(file, frac);
-        const vals = [...files.values()];
-        const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
-        options.onProgress?.({
-          phase: 'download',
-          fraction: avg,
-          message: `Downloading model… ${avg == null ? '' : Math.round(avg * 100) + '%'}`,
-        });
-      },
+      onFile: downloadProgress('model', options.onProgress),
     }).catch((e: unknown) => {
       this.asr = undefined;
       if (device === 'webgpu' && !this.cfg.device) {

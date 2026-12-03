@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
-import { LocalEngine, type PipelineFactory } from '../lib/local';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { LocalEngine, hasWebGpu, webGpuUsable, type PipelineFactory } from '../lib/local';
+import type { Progress } from '../lib/types';
 
 const pcm = () => Promise.resolve(new Float32Array(16000 * 65)); // 3 windows
 
@@ -124,5 +125,164 @@ describe('LocalEngine', () => {
       expect(e.detectedLanguage).toBeUndefined();
       expect(asr.mock.calls[0][1]).not.toHaveProperty('language');
     });
+  });
+});
+
+describe('LocalEngine characterisation', () => {
+  const ok = () => vi.fn().mockResolvedValue({ text: 'ok' });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete (globalThis as { __VTT_PIPELINE_FACTORY__?: unknown }).__VTT_PIPELINE_FACTORY__;
+  });
+
+  it('webGpuUsable is false when probing the adapter throws, and when there is no navigator.gpu', async () => {
+    vi.stubGlobal('navigator', {
+      gpu: {
+        requestAdapter: async () => {
+          throw new Error('blocked');
+        },
+      },
+    });
+    expect(await webGpuUsable()).toBe(false);
+    expect(hasWebGpu()).toBe(true); // the cheap hint only checks that the API exists
+    vi.stubGlobal('navigator', {});
+    expect(await webGpuUsable()).toBe(false);
+    expect(hasWebGpu()).toBe(false);
+  });
+
+  it('maps progress: decode, load, download average, then transcribe i/n with the device, then done', async () => {
+    const factory: PipelineFactory = async ({ onFile }) => {
+      onFile('a.onnx', null);
+      onFile('a.onnx', 0.2);
+      onFile('b.onnx', 0.6);
+      return ok();
+    };
+    const seen: Progress[] = [];
+    await new LocalEngine({ factory, decode: pcm, device: 'wasm', model: 'small' }).transcribe(new Blob(['x']), {
+      language: 'en',
+      onProgress: (p) => seen.push(p),
+    });
+    expect(seen.map((p) => [p.phase, p.fraction, p.message])).toEqual([
+      ['decode', null, 'Decoding audio in your browser…'],
+      ['download', 0, 'Loading Small model (≈ 250 MB, cached after first use)…'],
+      ['download', null, 'Downloading model… '],
+      ['download', 0.2, 'Downloading model… 20%'],
+      ['download', 0.4, 'Downloading model… 40%'],
+      ['transcribe', 0, 'Transcribing 1 of 3… (CPU / WebAssembly)'],
+      ['transcribe', 1 / 3, 'Transcribing 2 of 3… (CPU / WebAssembly)'],
+      ['transcribe', 2 / 3, 'Transcribing 3 of 3… (CPU / WebAssembly)'],
+      ['transcribe', 1, 'Done'],
+    ]);
+  });
+
+  it('names the GPU in progress and reports detection before transcribing', async () => {
+    const asr = Object.assign(ok(), { detectLanguage: async () => 'es' });
+    const seen: string[] = [];
+    await new LocalEngine({ factory: async () => asr, decode: pcm, device: 'webgpu' }).transcribe(new Blob(['x']), {
+      onProgress: (p) => seen.push(p.message),
+    });
+    expect(seen).toContain('Detecting the spoken language…');
+    expect(seen).toContain('Transcribing 1 of 3… (GPU)');
+  });
+
+  it('an unknown model id falls back to Base', async () => {
+    const factory = vi.fn().mockResolvedValue(ok());
+    await new LocalEngine({ factory, decode: pcm, device: 'wasm', model: 'huge' }).transcribe(new Blob(['x']));
+    expect(factory.mock.calls[0][0].hfId).toBe('onnx-community/whisper-base');
+  });
+
+  it('takes the first result when the pipeline returns an array, and skips blank chunks', async () => {
+    const asr = vi.fn().mockResolvedValue([
+      {
+        text: 'ignored when chunks exist',
+        chunks: [
+          { text: '  ', timestamp: [0, 1] },
+          { text: 'hi', timestamp: [1, 2] },
+        ],
+      },
+    ]);
+    const out = await new LocalEngine({
+      factory: async () => asr,
+      decode: async () => new Float32Array(16000 * 3),
+      device: 'wasm',
+    }).transcribe(new Blob(['x']), { language: 'en' });
+    expect(out).toEqual([{ start: 1, end: 2, text: 'hi' }]);
+  });
+
+  it('a window with no chunks and blank text adds nothing; empty audio yields no windows', async () => {
+    const asr = vi.fn().mockResolvedValue({ text: '   ', chunks: [] });
+    const e = new LocalEngine({ factory: async () => asr, decode: pcm, device: 'wasm' });
+    expect(await e.transcribe(new Blob(['x']), { language: 'en' })).toEqual([]);
+    const empty = new LocalEngine({
+      factory: async () => asr,
+      decode: async () => new Float32Array(0),
+      device: 'wasm',
+    });
+    asr.mockClear();
+    expect(await empty.transcribe(new Blob(['x']), { language: 'en' })).toEqual([]);
+    expect(asr).not.toHaveBeenCalled();
+  });
+
+  it('stops between windows when aborted mid-run', async () => {
+    const ac = new AbortController();
+    const asr = vi.fn(async () => {
+      ac.abort();
+      return { text: 'x' };
+    });
+    await expect(
+      new LocalEngine({ factory: async () => asr, decode: pcm, device: 'wasm' }).transcribe(new Blob(['x']), {
+        language: 'en',
+        signal: ac.signal,
+      }),
+    ).rejects.toMatchObject({ kind: 'aborted' });
+    expect(asr).toHaveBeenCalledTimes(1);
+  });
+
+  it('reloads when the device changes; after a WASM load failure the next call tries again', async () => {
+    const factory = vi.fn().mockRejectedValueOnce('flaky').mockResolvedValue(ok());
+    const e = new LocalEngine({ factory, decode: pcm, device: 'wasm' });
+    await expect(e.transcribe(new Blob(['x']), { language: 'en' })).rejects.toMatchObject({
+      kind: 'engine',
+      message: 'Could not load the on-device model: flaky',
+    });
+    await e.transcribe(new Blob(['x']), { language: 'en' });
+    expect(factory).toHaveBeenCalledTimes(2);
+  });
+
+  it('after a WebGPU fallback the engine stays on WASM for later jobs (the fallback is sticky)', async () => {
+    vi.stubGlobal('navigator', { gpu: { requestAdapter: async () => ({}) } });
+    const factory = vi.fn().mockRejectedValueOnce(new Error('gpu')).mockResolvedValue(ok());
+    const e = new LocalEngine({ factory, decode: pcm });
+    await e.transcribe(new Blob(['x']), { language: 'en' });
+    await e.dispose();
+    await e.transcribe(new Blob(['x']), { language: 'en' });
+    expect(factory.mock.calls.map((c) => c[0].device)).toEqual(['webgpu', 'wasm', 'wasm']);
+  });
+
+  it('a WebGPU load failure with the device forced is not retried on WASM', async () => {
+    const factory = vi.fn().mockRejectedValue(new Error('gpu'));
+    await expect(
+      new LocalEngine({ factory, decode: pcm, device: 'webgpu' }).transcribe(new Blob(['x'])),
+    ).rejects.toThrow('Could not load the on-device model: gpu');
+    expect(factory).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses the global test factory when none is given', async () => {
+    const factory = vi.fn().mockResolvedValue(ok());
+    (globalThis as { __VTT_PIPELINE_FACTORY__?: unknown }).__VTT_PIPELINE_FACTORY__ = factory;
+    await new LocalEngine({ decode: pcm, device: 'wasm' }).transcribe(new Blob(['x']), { language: 'en' });
+    expect(factory).toHaveBeenCalledTimes(1);
+  });
+
+  it('dispose is safe before any load and when freeing throws', async () => {
+    await expect(new LocalEngine().dispose()).resolves.toBeUndefined();
+    const asr = Object.assign(ok(), {
+      dispose: () => {
+        throw new Error('gone');
+      },
+    });
+    const e = new LocalEngine({ factory: async () => asr, decode: pcm, device: 'wasm' });
+    await e.transcribe(new Blob(['x']), { language: 'en' });
+    await expect(e.dispose()).resolves.toBeUndefined();
   });
 });
