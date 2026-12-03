@@ -1,6 +1,7 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it, vi } from 'vitest';
 import { JobService, type ServiceDeps } from '../lib/service';
+import { settleCounter } from './settle';
 import { JobStore } from '../lib/store';
 import { DAY_MS } from '../lib/retention';
 import type { JobOptions, Outcome } from '../lib/pipeline';
@@ -27,15 +28,10 @@ function make(
   const clock = o.clock ?? { t: Date.UTC(2026, 0, 1) };
   const idb = 'idb' in o ? o.idb : new IDBFactory();
   const ran: string[] = [];
-  let count = 0;
-  let waiters: { n: number; resolve: () => void }[] = [];
+  const { settled, onSettled } = settleCounter();
   const svc = new JobService({
     store: new JobStore(idb as IDBFactory),
-    onSettled: () => {
-      count++;
-      for (const w of waiters) if (count >= w.n) w.resolve();
-      waiters = waiters.filter((w) => count < w.n);
-    },
+    onSettled,
     now: () => clock.t,
     defaultRetention: () => ({ mode: 'days', days: 7 }),
     keepAudio: () => !!o.keepAudio,
@@ -52,9 +48,6 @@ function make(
       );
     },
   });
-  /** Resolves once n items in total have settled (saved and refreshed), however slow the machine is. */
-  const settled = (n: number) =>
-    count >= n ? Promise.resolve() : new Promise<void>((resolve) => waiters.push({ n, resolve }));
   return { svc, ran, clock, idb, settled };
 }
 
