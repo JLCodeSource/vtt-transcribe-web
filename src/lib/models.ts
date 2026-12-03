@@ -34,8 +34,11 @@ export function pinnedRevision(id: string): string | undefined {
   return REVISIONS[id];
 }
 
-/** Opus-MT model id for a pair like 'en-fr'. The pair is validated so no other path can be built from it. */
+/** Opus-MT model id for a pair like 'en-fr'. The pair is validated so no other path can be built from it, and
+ * it must have a pinned revision, so an unpinned model is never loaded. */
 export function opusMtId(pair: string): string {
   if (!/^[a-z]{2,3}-[a-z]{2,3}$/.test(pair)) throw new Error(`Not a language pair: ${JSON.stringify(pair)}`);
-  return `Xenova/opus-mt-${pair}`;
+  const id = `Xenova/opus-mt-${pair}`;
+  if (!REVISIONS[id]) throw new Error(`No pinned revision for translation model ${id}`);
+  return id;
 }

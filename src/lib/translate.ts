@@ -1,7 +1,7 @@
 import { lockDownTransformers } from './ort';
 import { EngineError, type Progress, type Segment } from './types';
 import { bearer } from './openai';
-import { opusMtId } from './models';
+import { opusMtId, pinnedRevision } from './models';
 import { languageName } from './languages';
 import { downloadProgress, loaderProgress, throwIfAborted } from './progress';
 
@@ -116,7 +116,9 @@ export type PairFactory = (req: PairRequest) => Promise<PairTranslate>;
 export const defaultPairFactory: PairFactory = async ({ pair, onFile }) => {
   const tf = await import('@huggingface/transformers');
   lockDownTransformers(tf.env);
-  const t = await tf.pipeline('translation', opusMtId(pair), {
+  const id = opusMtId(pair);
+  const t = await tf.pipeline('translation', id, {
+    revision: pinnedRevision(id),
     dtype: 'q8',
     progress_callback: loaderProgress(onFile, { initiate: false }),
   } as never);
