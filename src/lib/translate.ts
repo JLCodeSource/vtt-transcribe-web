@@ -140,6 +140,9 @@ export function hopsFor(from: string, to: string): string[] {
   return from === 'en' || to === 'en' ? [`${from}-${to}`] : [`${from}-en`, `en-${to}`];
 }
 
+/** The language a transcript is in for translation: unknown or automatic counts as English. */
+const sourceLanguage = (from?: string) => (!from || from === 'auto' ? 'en' : from);
+
 /** Whether on-device translation can go from one language to another, i.e. every hop has a pinned Opus-MT model. */
 export function canTranslateLocally(from: string, to: string): boolean {
   return from === to || hopsFor(from, to).every(hasOpusMt);
@@ -147,7 +150,7 @@ export function canTranslateLocally(from: string, to: string): boolean {
 
 /** The languages on-device translation can reach from `from`; an unknown or automatic source counts as English. */
 export function localTargets(from: string): Array<[string, string]> {
-  const source = !from || from === 'auto' ? 'en' : from;
+  const source = sourceLanguage(from);
   return LANGUAGES.filter(([to]) => canTranslateLocally(source, to));
 }
 
@@ -160,7 +163,7 @@ export class LocalTranslator implements Translator {
   constructor(private readonly factory: PairFactory = globalFactory() ?? defaultPairFactory) {}
 
   async translate(segments: Segment[], o: TranslateOptions): Promise<string[]> {
-    const from = !o.from || o.from === 'auto' ? 'en' : o.from;
+    const from = sourceLanguage(o.from);
     if (from === o.to) return segments.map((s) => s.text);
     const hops = hopsFor(from, o.to);
     let texts = segments.map((s) => s.text);
