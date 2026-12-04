@@ -10,9 +10,28 @@ export const MAX_DIRECT_BYTES = 24 * 1024 * 1024;
 /** 10 min of 16 kHz mono WAV ≈ 19 MB. */
 export const CHUNK_SECONDS = 600;
 
+const OPENAI_BASE = 'https://api.openai.com/v1';
+
+/**
+ * Where requests go. The override is a test seam and is honoured only for local hosts
+ * (localhost, loopback, *.localhost, *.test); anything else falls back to the real API,
+ * so the key can never be sent to an arbitrary server.
+ */
+export function apiBase(override?: string): string {
+  if (!override) return OPENAI_BASE;
+  try {
+    const u = new URL(override);
+    const h = u.hostname;
+    const local = h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h.endsWith('.localhost') || h.endsWith('.test');
+    return (u.protocol === 'http:' || u.protocol === 'https:') && local ? override : OPENAI_BASE;
+  } catch {
+    return OPENAI_BASE;
+  }
+}
+
 export interface OpenAIOptions {
   apiKey: string;
-  /** Override for tests / proxies. Defaults to https://api.openai.com/v1 */
+  /** Test seam, honoured only for local hosts (see apiBase). Defaults to https://api.openai.com/v1 */
   baseUrl?: string;
   /** `whisper-1` is the OpenAI model that supports verbose_json segment timestamps. */
   model?: string;
@@ -83,7 +102,7 @@ export class OpenAIEngine implements Engine {
     const doFetch = this.cfg.fetchImpl ?? fetch;
     let res: Response;
     try {
-      res = await doFetch(`${this.cfg.baseUrl ?? 'https://api.openai.com/v1'}/audio/transcriptions`, {
+      res = await doFetch(`${apiBase(this.cfg.baseUrl)}/audio/transcriptions`, {
         method: 'POST',
         headers: { Authorization: bearer(this.cfg.apiKey) },
         body: form,
