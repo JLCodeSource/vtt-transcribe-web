@@ -134,6 +134,17 @@ describe('OpenAITranslator characterisation', () => {
     expect(bodyOf(g).model).toBe('m');
   });
 
+  it.each(['https://evil.example/v1', 'http://api.openai.com.evil.example/v1', 'not a url'])(
+    'never sends the key to a non-local baseUrl override (%s)',
+    async (baseUrl) => {
+      const f = echo();
+      await new OpenAITranslator({ apiKey: 'k', baseUrl, fetchImpl: f as unknown as typeof fetch }).translate(segs, {
+        to: 'de',
+      });
+      expect(f.mock.calls[0][0]).toBe('https://api.openai.com/v1/chat/completions');
+    },
+  );
+
   it('flattens line breaks inside a segment so numbering stays one line per segment', async () => {
     const f = echo();
     await new OpenAITranslator({ apiKey: 'k', fetchImpl: f as unknown as typeof fetch }).translate(
