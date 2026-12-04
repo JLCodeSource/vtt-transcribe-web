@@ -1,6 +1,6 @@
 import { lockDownTransformers } from './ort';
 import { EngineError, type Progress, type Segment } from './types';
-import { bearer } from './openai';
+import { apiBase, bearer } from './openai';
 import { hasOpusMt, opusMtId, pinnedRevision } from './models';
 import { LANGUAGES, languageName } from './languages';
 import { downloadProgress, loaderProgress, throwIfAborted } from './progress';
@@ -38,6 +38,7 @@ export function parseBatch(reply: string): Map<number, string> {
 
 export interface OpenAITranslatorOptions {
   apiKey: string;
+  /** Test seam, honoured only for local hosts (see apiBase). */
   baseUrl?: string;
   model?: string;
   fetchImpl?: typeof fetch;
@@ -73,7 +74,7 @@ export class OpenAITranslator implements Translator {
     const doFetch = this.cfg.fetchImpl ?? fetch;
     let res: Response;
     try {
-      res = await doFetch(`${this.cfg.baseUrl ?? 'https://api.openai.com/v1'}/chat/completions`, {
+      res = await doFetch(`${apiBase(this.cfg.baseUrl)}/chat/completions`, {
         method: 'POST',
         headers: { Authorization: bearer(this.cfg.apiKey), 'Content-Type': 'application/json' },
         signal: o.signal,
