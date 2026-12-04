@@ -1,6 +1,6 @@
 import { lockDownTransformers } from './ort';
 import { EngineError, type Progress, type Segment } from './types';
-import { apiBase, bearer } from './openai';
+import { apiBase, bearer, type OpenAIOptions } from './openai';
 import { hasOpusMt, opusMtId, pinnedRevision } from './models';
 import { LANGUAGES, languageName } from './languages';
 import { downloadProgress, loaderProgress, throwIfAborted } from './progress';
@@ -36,13 +36,8 @@ export function parseBatch(reply: string): Map<number, string> {
   return out;
 }
 
-export interface OpenAITranslatorOptions {
-  apiKey: string;
-  /** Test seam, honoured only for local hosts (see apiBase). */
-  baseUrl?: string;
-  model?: string;
-  fetchImpl?: typeof fetch;
-}
+/** Shares the connection fields (key, local-only baseUrl seam, model, fetch) with the transcription engine. */
+export type OpenAITranslatorOptions = Pick<OpenAIOptions, 'apiKey' | 'baseUrl' | 'model' | 'fetchImpl'>;
 
 /** Translates with an OpenAI chat model, in numbered batches (same approach as the Python CLI). */
 export class OpenAITranslator implements Translator {
