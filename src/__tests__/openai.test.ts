@@ -8,11 +8,11 @@ const FAKE = 'sk-test-fake-key';
 describe('OpenAIEngine', () => {
   it('posts a small file directly with verbose_json + bearer key', async () => {
     const f = vi.fn().mockResolvedValue(ok({ segments: [{ start: 0, end: 1, text: ' hi ' }] }));
-    const e = new OpenAIEngine({ apiKey: FAKE, fetchImpl: f, baseUrl: 'http://x/v1' });
+    const e = new OpenAIEngine({ apiKey: FAKE, fetchImpl: f, baseUrl: 'http://x.test/v1' });
     const out = await e.transcribe(new File(['abc'], 'a.mp3', { type: 'audio/mpeg' }), { language: 'fr' });
     expect(out).toEqual([{ start: 0, end: 1, text: 'hi' }]);
     const [url, init] = f.mock.calls[0];
-    expect(url).toBe('http://x/v1/audio/transcriptions');
+    expect(url).toBe('http://x.test/v1/audio/transcriptions');
     expect(init.headers.Authorization).toBe(`Bearer ${FAKE}`);
     const form = init.body as FormData;
     expect(form.get('model')).toBe('whisper-1');
@@ -21,6 +21,24 @@ describe('OpenAIEngine', () => {
     expect(form.get('language')).toBe('fr');
     expect((form.get('file') as File).name).toBe('a.mp3');
   });
+
+  it.each(['https://evil.example/v1', 'http://api.openai.com.evil.example/v1', 'http://10.0.0.5/v1', 'not a url'])(
+    'never sends the key to a non-local baseUrl override (%s)',
+    async (baseUrl) => {
+      const f = vi.fn().mockResolvedValue(ok({ segments: [] }));
+      await new OpenAIEngine({ apiKey: FAKE, fetchImpl: f, baseUrl }).transcribe(new Blob(['x']));
+      expect(f.mock.calls[0][0]).toBe('https://api.openai.com/v1/audio/transcriptions');
+    },
+  );
+
+  it.each(['http://localhost:8787/v1', 'http://127.0.0.1:9/v1', 'http://[::1]:9/v1', 'http://mock.localhost/v1'])(
+    'honours a local test override (%s)',
+    async (baseUrl) => {
+      const f = vi.fn().mockResolvedValue(ok({ segments: [] }));
+      await new OpenAIEngine({ apiKey: FAKE, fetchImpl: f, baseUrl }).transcribe(new Blob(['x']));
+      expect(f.mock.calls[0][0]).toBe(`${baseUrl}/audio/transcriptions`);
+    },
+  );
 
   it('omits language for auto', async () => {
     const f = vi.fn().mockResolvedValue(ok({ segments: [] }));
