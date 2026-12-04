@@ -12,6 +12,9 @@ export const CHUNK_SECONDS = 600;
 
 const OPENAI_BASE = 'https://api.openai.com/v1';
 
+const isLocalHost = (h: string): boolean =>
+  ['localhost', '127.0.0.1', '[::1]'].includes(h) || h.endsWith('.localhost') || h.endsWith('.test');
+
 /**
  * Where requests go. The override is a test seam and is honoured only for local hosts
  * (localhost, loopback, *.localhost, *.test); anything else falls back to the real API,
@@ -21,9 +24,7 @@ export function apiBase(override?: string): string {
   if (!override) return OPENAI_BASE;
   try {
     const u = new URL(override);
-    const h = u.hostname;
-    const local = h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h.endsWith('.localhost') || h.endsWith('.test');
-    return (u.protocol === 'http:' || u.protocol === 'https:') && local ? override : OPENAI_BASE;
+    return (u.protocol === 'http:' || u.protocol === 'https:') && isLocalHost(u.hostname) ? override : OPENAI_BASE;
   } catch {
     return OPENAI_BASE;
   }
@@ -108,7 +109,7 @@ export class OpenAIEngine implements Engine {
         body: form,
         signal: options.signal,
       });
-    } catch (e) {
+    } catch {
       throwIfAborted(options.signal);
       // OpenAI omits CORS headers on some error responses (e.g. 401), which browsers report as
       // an opaque network failure. A wrong/expired key is the most common cause.
