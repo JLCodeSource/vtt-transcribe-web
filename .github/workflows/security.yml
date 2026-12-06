@@ -29,9 +29,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      # Shipped (runtime) dependencies only. @playwright/test 1.49.1 (GHSA-7mvr-c777-76hp, high) is a dev-only
-      # e2e tool run manually in its own image; its bump is tracked as bead vtt-web-playwright-bump.
-      # Dated 2026-12-01; remove --omit=dev once that lands.
+      # Shipped (runtime) dependencies only: dev dependencies such as the Playwright e2e tool are never part of the
+      # built site and run only locally, in their own image.
       - name: Dependency audit (npm audit)
         run: npm audit --omit=dev --audit-level=high
       - name: Workflow lint (actionlint, pinned release)

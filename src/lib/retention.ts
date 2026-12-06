@@ -2,7 +2,7 @@
 export type Retention = { mode: 'keep' } | { mode: 'afterDownload' } | { mode: 'days'; days: number };
 
 export const DAY_MS = 86_400_000;
-/** Platform default, same as the server product: hold a result for 7 days. */
+/** Default: hold a result for 7 days. */
 export const DEFAULT_RETENTION: Retention = { mode: 'days', days: 7 };
 /** After a download, "delete after download" items are removed once this much time has passed (so the open page doesn't vanish). */
 export const DOWNLOAD_GRACE_MS = 15 * 60_000;

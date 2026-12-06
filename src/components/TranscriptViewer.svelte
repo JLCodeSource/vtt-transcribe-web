@@ -64,7 +64,7 @@
     }
     lang = v === '' ? null : v;
   }
-  // results saved by older releases may not know what language the audio is in
+  // results saved by an earlier version of the app may not know what language the audio is in
   let source = $state('');
   let needSource = $state(false);
   const askSource = $derived(needSource || (!job.sourceLang && newEngine === 'local'));

@@ -1,5 +1,5 @@
 // @vitest-environment node
-// scripts/check-commits.mjs: the commit rules for a pull request's own commits (beads vtt-z6b, vtt-commit-lint-no-empty).
+// scripts/check-commits.mjs: the commit rules for a pull request's own commits.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
