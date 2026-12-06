@@ -36,6 +36,34 @@ const SUBJECT = new RegExp(`^(${TYPES.join('|')})(?:\\([^()\\s]+\\))?!?: (\\S.*)
 const BEAD_ID = '[a-z][a-z0-9]*-[A-Za-z0-9._-]+';
 const FOOTER = new RegExp(`^Bead: ${BEAD_ID}(?:, ${BEAD_ID})*$`, 'm');
 
+/** Whether text (a subject, or what follows its type) says nothing: WIP, fix stuff, misc, update. */
+function isVague(text) {
+  const plain = text.toLowerCase().replace(/[. ]+$/, '');
+  return VAGUE.has(plain) || /^wip\b/.test(plain);
+}
+
+/** What is wrong with a subject line on its own. match is the result of matching it against SUBJECT. */
+function subjectProblems(subject, match) {
+  const problems = [];
+  if (!match) problems.push(`subject must be '<type>[(scope)]: <what>' with type one of ${TYPES.join(', ')}`);
+  if (isVague(match ? match[2] : subject)) {
+    problems.push('subject is vague (WIP, fix stuff, misc, update): say what changed');
+  }
+  if (subject.length > MAX_SUBJECT) problems.push(`subject is ${subject.length} characters; at most ${MAX_SUBJECT}`);
+  return problems;
+}
+
+/** What is wrong with the diff of a commit of type kind. */
+function diffProblems(kind, { empty, whitespaceOnly }) {
+  if (empty) {
+    const what = kind === 'refactor' ? 'an empty refactor: commit' : 'an empty commit';
+    return [`${what} (no file changes): a refactor fixes something real, never --allow-empty`];
+  }
+  if (whitespaceOnly && kind === 'refactor')
+    return ['a refactor: commit that only changes whitespace: fix something real'];
+  return [];
+}
+
 /**
  * What is wrong with one commit message (an empty array when it is fine).
  * empty: the commit changes no file. whitespaceOnly: it changes only whitespace. bot: a dependency bot wrote it.
@@ -46,28 +74,11 @@ const FOOTER = new RegExp(`^Bead: ${BEAD_ID}(?:, ${BEAD_ID})*$`, 'm');
 export function checkMessage(message, { empty = false, whitespaceOnly = false, bot = false } = {}) {
   const subject = (message.split('\n')[0] ?? '').trimEnd();
   if (subject.startsWith('Merge ') || subject.startsWith('Revert "')) return [];
-  const problems = [];
   const match = SUBJECT.exec(subject);
-  if (!bot) {
-    if (!match) problems.push(`subject must be '<type>[(scope)]: <what>' with type one of ${TYPES.join(', ')}`);
-    const what = (match ? match[2] : subject).toLowerCase().replace(/[. ]+$/, '');
-    if (VAGUE.has(what) || /^wip\b/.test(what)) {
-      problems.push('subject is vague (WIP, fix stuff, misc, update): say what changed');
-    }
-    if (/^wip\b/i.test(subject) && !match) {
-      problems.push('subject is vague (WIP, fix stuff, misc, update): say what changed');
-    }
-    if (subject.length > MAX_SUBJECT) problems.push(`subject is ${subject.length} characters; at most ${MAX_SUBJECT}`);
-    if (match && BEAD_TYPES.includes(match[1]) && !FOOTER.test(message)) {
-      problems.push("a feat, fix, test or refactor commit needs a 'Bead: <bead id>' footer line");
-    }
+  const kind = match ? match[1] : '';
+  const problems = bot ? [] : subjectProblems(subject, match);
+  if (!bot && BEAD_TYPES.includes(kind) && !FOOTER.test(message)) {
+    problems.push("a feat, fix, test or refactor commit needs a 'Bead: <bead id>' footer line");
   }
-  const isRefactor = match !== null && match[1] === 'refactor';
-  if (empty) {
-    const what = isRefactor ? 'an empty refactor: commit' : 'an empty commit';
-    problems.push(`${what} (no file changes): a refactor fixes something real, never --allow-empty`);
-  } else if (whitespaceOnly && isRefactor) {
-    problems.push('a refactor: commit that only changes whitespace: fix something real');
-  }
-  return problems;
+  return [...problems, ...diffProblems(kind, { empty, whitespaceOnly })];
 }
