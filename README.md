@@ -11,7 +11,7 @@ Turn audio and video into text, entirely in your browser. There is no backend, n
 
 ## Status
 
-**Maintenance mode.** Security fixes and dependency security updates only; no new features are planned. Issues are welcome.
+**Maintenance mode.** Security fixes only; no new features are planned. Issues and pull requests are welcome but may be answered slowly.
 
 - Latest release: none tagged; the live site is built from `main` and deployed by GitHub Pages.
 - Runs at https://jlcodesource.github.io/vtt-transcribe-web/.
