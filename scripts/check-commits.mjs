@@ -92,6 +92,30 @@ export function checkMessage(message, { empty = false, whitespaceOnly = false, b
 }
 
 /**
+ * [hash, author name, message] of each commit base..head adds, oldest first, merge commits left out.
+ * @returns {[string, string, string][]}
+ */
+function listCommits(base, head, repo) {
+  const log = git(repo, ['log', '--no-merges', '--reverse', '-z', '--format=%H%x1f%an%x1f%B', `${base}..${head}`]);
+  if (log.status !== 0) throw new Error(log.stderr.trim() || `git log ${base}..${head} failed`);
+  return log.stdout
+    .split('\0')
+    .filter((entry) => entry.trim() !== '')
+    .map((entry) => {
+      const [sha, author, ...message] = entry.split('\x1f');
+      return /** @type {[string, string, string]} */ ([sha, author, message.join('\x1f')]);
+    });
+}
+
+/** Whether commit sha changes no file, and whether it changes only whitespace and blank lines. */
+function diffKind(repo, sha) {
+  const files = git(repo, ['diff-tree', '--root', '--no-commit-id', '--name-only', '-r', sha]).stdout.trim();
+  if (files === '') return { empty: true, whitespaceOnly: false };
+  const same = git(repo, ['diff-tree', '--root', '-r', '-w', '--ignore-blank-lines', '--quiet', sha]).status === 0;
+  return { empty: false, whitespaceOnly: same };
+}
+
+/**
  * Check the commits in base..head; returns each commit with problems. Only the commits the range adds are looked at,
  * never history before base, and merge commits are not listed.
  * @param {string} base
@@ -100,18 +124,12 @@ export function checkMessage(message, { empty = false, whitespaceOnly = false, b
  * @returns {{ label: string, problems: string[] }[]}
  */
 export function checkRange(base, head, repo = '.') {
-  const listed = git(repo, ['rev-list', '--no-merges', '--reverse', `${base}..${head}`]);
-  if (listed.status !== 0) throw new Error(listed.stderr.trim() || `git rev-list ${base}..${head} failed`);
   const failures = [];
-  for (const sha of listed.stdout.split(/\s+/).filter(Boolean)) {
-    const message = git(repo, ['log', '-1', '--format=%B', sha]).stdout;
-    const author = git(repo, ['log', '-1', '--format=%an', sha]).stdout.trim();
-    const files = git(repo, ['diff-tree', '--root', '--no-commit-id', '--name-only', '-r', sha]).stdout.trim();
-    const empty = files === '';
-    const whitespaceOnly =
-      !empty && git(repo, ['diff-tree', '--root', '-r', '-w', '--ignore-blank-lines', '--quiet', sha]).status === 0;
+  for (const [sha, author, message] of listCommits(base, head, repo)) {
+    const { empty, whitespaceOnly } = diffKind(repo, sha);
     const problems = checkMessage(message, { empty, whitespaceOnly, bot: author === 'dependabot[bot]' });
-    if (problems.length > 0) failures.push({ label: `${sha.slice(0, 7)} ${message.trim().split('\n')[0]}`, problems });
+    if (problems.length > 0)
+      failures.push({ label: `${sha.trim().slice(0, 7)} ${message.trim().split('\n')[0]}`, problems });
   }
   return failures;
 }
