@@ -1,6 +1,6 @@
-# Maintenance mode: security updates only (bead vtt-maintenance-mode).
+# The project is in maintenance mode: security updates only.
 # open-pull-requests-limit: 0 switches off routine version-update PRs but keeps Dependabot security updates
-# (a repository setting), which still open PRs for advisories. Routine bumps are done by hand, deliberately:
+# (a repository setting), which still open PRs for advisories. Routine bumps are made by hand:
 # the Playwright npm package must move together with the e2e image (Dockerfile.e2e), and Node and nginx follow the
 # LTS used in CI rather than the newest tag.
 version: 2

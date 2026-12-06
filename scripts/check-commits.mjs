@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Checks the commits of a pull request against the commit rules in AGENTS.md (beads vtt-z6b, vtt-commit-lint-no-empty).
+// Checks the commits of a pull request against the commit rules in AGENTS.md.
 // Usage: node scripts/check-commits.mjs <base> <head>
 
 import { spawnSync } from 'node:child_process';
