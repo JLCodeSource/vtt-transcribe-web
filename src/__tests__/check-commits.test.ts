@@ -131,11 +131,11 @@ const hasGit = (() => {
 describe.skipIf(!hasGit)('checkRange', () => {
   let repo: string;
 
-  function git(...args: string[]): string {
+  function gitAs(author: string, ...args: string[]): string {
     const env = {
       ...process.env,
-      GIT_AUTHOR_NAME: 'Test Author',
-      GIT_COMMITTER_NAME: 'Test Author',
+      GIT_AUTHOR_NAME: author,
+      GIT_COMMITTER_NAME: author,
       GIT_AUTHOR_EMAIL: 'author@example.invalid',
       GIT_COMMITTER_EMAIL: 'author@example.invalid',
       GIT_CONFIG_GLOBAL: '/dev/null',
@@ -144,12 +144,14 @@ describe.skipIf(!hasGit)('checkRange', () => {
     return execFileSync('git', args, { cwd: repo, env, encoding: 'utf8' }).trim();
   }
 
+  const git = (...args: string[]) => gitAs('Test Author', ...args);
+
   function commit(message: string, file?: { name?: string; text: string }, author = 'Test Author'): string {
     if (file) {
       writeFileSync(join(repo, file.name ?? 'f.txt'), file.text);
       git('add', file.name ?? 'f.txt');
     }
-    git('-c', `user.name=${author}`, 'commit', '-q', '--allow-empty', '-m', message);
+    gitAs(author, 'commit', '-q', '--allow-empty', '-m', message);
     return git('rev-parse', 'HEAD');
   }
 
