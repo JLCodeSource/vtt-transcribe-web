@@ -82,3 +82,11 @@ export function checkMessage(message, { empty = false, whitespaceOnly = false, b
   }
   return [...problems, ...diffProblems(kind, { empty, whitespaceOnly })];
 }
+
+export function checkRange() {
+  return [];
+}
+
+export function main() {
+  return 0;
+}
